@@ -13,7 +13,6 @@ import de.stuebingerb.kgraphql.schema.model.ast.DefinitionNode.ExecutableDefinit
 import de.stuebingerb.kgraphql.schema.model.ast.DefinitionNode.ExecutableDefinitionNode.OperationDefinitionNode
 import de.stuebingerb.kgraphql.schema.model.ast.DirectiveNode
 import de.stuebingerb.kgraphql.schema.model.ast.DocumentNode
-import de.stuebingerb.kgraphql.schema.model.ast.NameNode
 import de.stuebingerb.kgraphql.schema.model.ast.OperationTypeNode
 import de.stuebingerb.kgraphql.schema.model.ast.SelectionNode
 import de.stuebingerb.kgraphql.schema.model.ast.SelectionNode.FieldNode
@@ -69,12 +68,16 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
 
         // Spec 5.2.2.1 Operation Name Uniqueness
         val operationsByName = operations.groupBy { it.name?.value }
-        operationsByName.entries.firstOrNull { (name, operations) -> name != null && operations.size > 1 }?.let { (name, operations) ->
-            throw ValidationException("Operation '$name' is not unique in document", operations.first())
-        }
+        operationsByName.entries.firstOrNull { (name, operations) -> name != null && operations.size > 1 }
+            ?.let { (name, operations) ->
+                throw ValidationException("Operation '$name' is not unique in document", operations.first())
+            }
         // Spec 5.2.3.1 Lone Anonymous Operation
         if (operationsByName.containsKey(null) && operations.size > 1) {
-            throw ValidationException("Anonymous operation must be the only defined operation", operationsByName.getValue(null).first())
+            throw ValidationException(
+                "Anonymous operation must be the only defined operation",
+                operationsByName.getValue(null).first()
+            )
         }
 
         val fragmentDefinitionNodes = executables.filterIsInstance<FragmentDefinitionNode>()
@@ -118,25 +121,31 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
     }
 
     private fun handleReturnType(ctx: InterpreterContext, type: Type, requestNode: FieldNode) =
-        handleReturnType(ctx, type, requestNode.selectionSet, requestNode.name)
+        when (type.unwrapped().kind) {
+            TypeKind.ENUM, TypeKind.SCALAR -> {
+                if (requestNode.selectionSet != null) {
+                    throw ValidationException(
+                        "Selection set is not allowed on property '${requestNode.name.value}' of kind '${type.unwrapped().kind}'",
+                        requestNode
+                    )
+                }
+                emptyList()
+            }
 
-    private fun handleReturnType(
-        ctx: InterpreterContext,
-        type: Type,
-        selectionSet: SelectionSetNode?,
-        propertyName: NameNode? = null
-    ): List<Execution> = if (!selectionSet?.selections.isNullOrEmpty()) {
-        selectionSet.selections.map {
-            handleReturnTypeChildOrFragment(it, type, ctx)
+            TypeKind.OBJECT, TypeKind.INTERFACE, TypeKind.UNION -> {
+                if (requestNode.selectionSet == null) {
+                    throw ValidationException(
+                        "Missing selection set on property '${requestNode.name.value}' of type '${type.unwrapped().name}'",
+                        requestNode
+                    )
+                }
+                requestNode.selectionSet!!.selections.map {
+                    handleReturnTypeChildOrFragment(it, type, ctx)
+                }
+            }
+
+            else -> emptyList()
         }
-    } else if (type.unwrapped().fields?.isNotEmpty() == true) {
-        throw ValidationException(
-            "Missing selection set on property '${propertyName?.value}' of type '${type.unwrapped().name}'",
-            selectionSet
-        )
-    } else {
-        emptyList()
-    }
 
     private fun handleReturnTypeChildOrFragment(node: SelectionNode, returnType: Type, ctx: InterpreterContext) =
         returnType.unwrapped().handleSelectionFieldOrFragment(node, ctx)

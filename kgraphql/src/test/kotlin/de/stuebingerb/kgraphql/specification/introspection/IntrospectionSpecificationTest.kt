@@ -82,7 +82,7 @@ class IntrospectionSpecificationTest {
             }
         }
 
-        expectRequestError<ValidationException>("Property '__typename' on 'String' does not exist") {
+        expectRequestError<ValidationException>("Selection set is not allowed on property 'string' of kind 'SCALAR'") {
             schema.executeBlocking("{sample{string{__typename}}}")
         }
     }
@@ -101,7 +101,7 @@ class IntrospectionSpecificationTest {
             }
         }
 
-        expectRequestError<ValidationException>("Property '__typename' on 'SampleEnum' does not exist") {
+        expectRequestError<ValidationException>("Selection set is not allowed on property 'enum' of kind 'ENUM'") {
             schema.executeBlocking("{sample{enum{__typename}}}")
         }
     }

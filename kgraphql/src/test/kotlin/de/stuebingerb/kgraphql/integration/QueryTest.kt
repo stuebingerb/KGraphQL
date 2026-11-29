@@ -448,6 +448,24 @@ class QueryTest : BaseSchemaTest() {
         }
     }
 
+    @Test
+    fun `query with empty selection set`() {
+        testedSchema.executeBlocking("{film {}}") shouldBe """
+            {
+              "data" : {
+                "film" : { }
+              }
+            }
+        """.trimIndent()
+    }
+
+    @Test
+    fun `query with empty selection set on scalar`() {
+        expectRequestError<ValidationException>("Selection set is not allowed on property 'year' of kind 'SCALAR'") {
+            testedSchema.executeBlocking("{film{year{}}}")
+        }
+    }
+
     data class SampleNode(val id: Int, val name: String, val fields: List<String>? = null)
 
     @Test

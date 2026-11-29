@@ -28,6 +28,12 @@ If a request error is raised, the response will only contain an `errors` key wit
       "errors": [
         {
           "message": "Missing selection set on property 'film' of type 'Film'",
+          "locations": [
+            {
+              "line": 1,
+              "column": 2
+            }
+          ],
           "extensions": {
             "type": "GRAPHQL_VALIDATION_FAILED"
           }
