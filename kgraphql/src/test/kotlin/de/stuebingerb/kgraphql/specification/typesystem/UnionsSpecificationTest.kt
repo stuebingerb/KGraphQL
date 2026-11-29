@@ -65,7 +65,7 @@ class UnionsSpecificationTest : BaseSchemaTest() {
 
     @Test
     fun `query union property with invalid selection set`() {
-        expectRequestError<ValidationException>("Property 'name' on 'Favourite' does not exist") {
+        expectRequestError<ValidationException>("Field 'name' cannot be selected on union type 'Favourite'") {
             testedSchema.executeBlocking("{actors{name, favourite{ name }}}")
         }
     }

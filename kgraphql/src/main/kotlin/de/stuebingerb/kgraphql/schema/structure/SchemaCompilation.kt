@@ -641,7 +641,7 @@ open class SchemaCompilation(
 
     private fun typenameField(functionWrapper: FunctionWrapper<String>) = Field.Function(
         PropertyDef.Function<Nothing, String>("__typename", functionWrapper),
-        BuiltInScalars.STRING.typeDef.toScalarType(),
+        Type.NonNull(BuiltInScalars.STRING.typeDef.toScalarType()),
         emptyList()
     )
 }

@@ -290,7 +290,7 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
             name = "__typename",
             resolver = FunctionWrapper.on({ node: JsonNode -> node["__typename"].textValue() }, true)
         ),
-        returnType = BuiltInScalars.STRING.typeDef.toScalarType(),
+        returnType = Type.NonNull(BuiltInScalars.STRING.typeDef.toScalarType()),
         arguments = emptyList()
     )
 }

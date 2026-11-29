@@ -8,6 +8,7 @@ import de.stuebingerb.kgraphql.schema.execution.ExecutionPlan
 import de.stuebingerb.kgraphql.schema.execution.TypeCondition
 import de.stuebingerb.kgraphql.schema.introspection.TypeKind
 import de.stuebingerb.kgraphql.schema.model.ast.ASTNode
+import de.stuebingerb.kgraphql.schema.model.ast.ArgumentNodes
 import de.stuebingerb.kgraphql.schema.model.ast.DefinitionNode.ExecutableDefinitionNode
 import de.stuebingerb.kgraphql.schema.model.ast.DefinitionNode.ExecutableDefinitionNode.FragmentDefinitionNode
 import de.stuebingerb.kgraphql.schema.model.ast.DefinitionNode.ExecutableDefinitionNode.OperationDefinitionNode
@@ -33,29 +34,34 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
         val declaredVariables: List<VariableDefinitionNode>?,
         val directivesByName: Map<String, Directive> = schemaModel.directives.associateBy { it.name }
     ) {
-        // prevent stack overflow
+        // Keep track of visited fragments to prevent circular references
         private val fragmentsStack = Stack<String>()
-        val usedFragments: MutableSet<String> = mutableSetOf()
+
+        // Cached resolved elements per fragment name; its keys are also the fragment names used in this context
+        private val fragmentElements = mutableMapOf<String, List<Execution>>()
 
         fun get(node: FragmentSpreadNode): Execution.Fragment? {
-            if (fragmentsStack.contains(node.name.value)) {
+            val fragmentName = node.name.value
+            if (fragmentsStack.contains(fragmentName)) {
                 throw ValidationException("Fragment spread circular references are not allowed", node)
             }
 
-            val (conditionType, selectionSet) = fragments[node.name.value] ?: return null
-            val condition = TypeCondition(conditionType)
-
-            fragmentsStack.push(node.name.value)
-            val elements = selectionSet.selections.map { conditionType.handleSelectionFieldOrFragment(it, this) }
+            val (conditionType, selectionSet) = fragments[fragmentName] ?: return null
+            fragmentsStack.push(fragmentName)
+            val elements = fragmentElements[fragmentName] ?: run {
+                conditionType.handleSelectionSet(selectionSet.selections, this)
+                    .also { fragmentElements[fragmentName] = it }
+            }
             fragmentsStack.pop()
 
-            return Execution.Fragment(node, condition, elements, node.directives?.lookup(this), null)
-                .also { usedFragments.add(node.name.value) }
+            return Execution.Fragment(node, TypeCondition(conditionType), elements, node.directives?.lookup(this), null)
         }
 
         fun findDirective(invocation: DirectiveNode): Directive =
             directivesByName[invocation.name.value.removePrefix("@")]
                 ?: throw ValidationException("Directive '${invocation.name.value}' does not exist", invocation)
+
+        fun usedFragments(): Set<String> = fragmentElements.keys
     }
 
     fun createExecutionPlans(document: DocumentNode): Map<OperationDefinitionNode, ExecutionPlan> {
@@ -106,12 +112,10 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
             val ctx = InterpreterContext(fragmentDefinitions, operation.variableDefinitions)
             ExecutionPlan(
                 executionMode = executionMode,
-                operations = operation.selectionSet.selections.map {
-                    root.handleSelectionFieldOrFragment(it, ctx)
-                },
+                operations = root.handleSelectionSet(operation.selectionSet.selections, ctx),
                 root = root,
                 declaredVariables = operation.variableDefinitions
-            ).also { usedFragments.addAll(ctx.usedFragments) }
+            ).also { usedFragments.addAll(ctx.usedFragments()) }
         }.also {
             val unusedFragments = fragmentDefinitions.keys.filter { it !in usedFragments }
             if (unusedFragments.isNotEmpty()) {
@@ -120,7 +124,7 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
         }
     }
 
-    private fun handleReturnType(ctx: InterpreterContext, type: Type, requestNode: FieldNode) =
+    private fun handleReturnType(ctx: InterpreterContext, type: Type, requestNode: FieldNode): List<Execution> =
         when (type.unwrapped().kind) {
             TypeKind.ENUM, TypeKind.SCALAR -> {
                 if (requestNode.selectionSet != null) {
@@ -139,16 +143,11 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
                         requestNode
                     )
                 }
-                requestNode.selectionSet!!.selections.map {
-                    handleReturnTypeChildOrFragment(it, type, ctx)
-                }
+                type.unwrapped().handleSelectionSet(requestNode.selectionSet!!.selections, ctx)
             }
 
             else -> emptyList()
         }
-
-    private fun handleReturnTypeChildOrFragment(node: SelectionNode, returnType: Type, ctx: InterpreterContext) =
-        returnType.unwrapped().handleSelectionFieldOrFragment(node, ctx)
 
     private fun findFragmentType(
         fragment: FragmentNode,
@@ -173,16 +172,23 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
                 selectionNode = fragment,
                 condition = TypeCondition(type),
                 directives = fragment.directives?.lookup(ctx),
-                elements = fragment.selectionSet.selections.map { type.handleSelectionFieldOrFragment(it, ctx) },
+                elements = type.handleSelectionSet(fragment.selectionSet.selections, ctx),
                 parent = null
             )
         }
     }
 
+    private fun Type.handleSelectionSet(nodes: List<SelectionNode>, ctx: InterpreterContext): List<Execution> =
+        nodes.map { handleSelectionFieldOrFragment(it, ctx) }.validateSelectionSet(this)
+
     private fun Type.handleSelectionFieldOrFragment(node: SelectionNode, ctx: InterpreterContext): Execution =
         when (node) {
             is FragmentNode -> findFragmentType(node, ctx, this)
-            is FieldNode -> handleSelection(node, ctx)
+            is FieldNode if (node.name.value == "__typename" || kind != TypeKind.UNION) -> handleSelection(node, ctx)
+            is FieldNode -> throw ValidationException(
+                "Field '${node.name.value}' cannot be selected on union type '$name'",
+                node
+            )
         }
 
     private fun Type.handleSelection(node: FieldNode, ctx: InterpreterContext): Execution.Node {
@@ -306,9 +312,7 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
                     val filteredFragment = Execution.Fragment(
                         selectionNode = fragment.selectionNode,
                         condition = fragment.condition,
-                        elements = filteredSelections.map {
-                            fragment.condition.onType.handleSelectionFieldOrFragment(it, ctx)
-                        },
+                        elements = fragment.condition.onType.handleSelectionSet(filteredSelections, ctx),
                         directives = fragment.directives,
                         parent = fragment.parent
                     )
@@ -384,8 +388,11 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
                 }
             }
 
+            // If enclosingType came from a list, it's possibleTypes may not be set correctly. So refetch it from the schemaModel.
+            val refetchedEnclosingType = schemaModel.allTypesByName[enclosingType.name] ?: enclosingType
+
             // https://spec.graphql.org/September2025/#sec-Fragment-Spread-Is-Possible
-            val possibleTypeNamesFromEnclosingType = getPossibleTypes(enclosingType).map { it.name }
+            val possibleTypeNamesFromEnclosingType = getPossibleTypes(refetchedEnclosingType).map { it.name }
             val possibleTypeNamesFromThisType = getPossibleTypes(this).map { it.name }
             val applicableTypeNames =
                 possibleTypeNamesFromEnclosingType.intersect(possibleTypeNamesFromThisType.toSet())
@@ -401,4 +408,189 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
 
     private fun List<DirectiveNode>.lookup(ctx: InterpreterContext) =
         associate { ctx.findDirective(it) to it.arguments?.toArguments() }
+
+    private fun List<Execution>.validateSelectionSet(parentType: Type): List<Execution> = apply {
+        fieldsInSetCanMerge(flatMap { it.selectionSet(parentType) }, mutableMapOf())
+    }
+
+    // https://spec.graphql.org/September2026/#FieldsInSetCanMerge()
+    private fun fieldsInSetCanMerge(fields: List<FieldWithType>, visited: MutableMap<KeyPair, Boolean>) {
+        fields.groupBy { it.responseName }.values.forEach { matchingFields ->
+            val distinctFields = matchingFields.distinctBy { it.validationKey }
+
+            if (distinctFields.size < 2) {
+                return@forEach
+            }
+
+            for (firstIndex in 0 until distinctFields.size - 1) {
+                val first = distinctFields[firstIndex]
+                for (secondIndex in firstIndex + 1 until distinctFields.size) {
+                    val second = distinctFields[secondIndex]
+
+                    if (!sameResponseShape(first, second, visited)) {
+                        throw ValidationException(
+                            "Fields '${first.responseName}' must have the same response shape",
+                            first.node.selectionNode
+                        )
+                    }
+
+                    val firstParent = first.parentType.unwrapped()
+                    val secondParent = second.parentType.unwrapped()
+                    if (firstParent.name == secondParent.name || firstParent.kind != TypeKind.OBJECT || secondParent.kind != TypeKind.OBJECT) {
+                        if (first.fieldName != second.fieldName) {
+                            throw ValidationException(
+                                "Fields '${first.responseName}' refer to different properties: [${first.fieldName},${second.fieldName}]",
+                                first.node.selectionNode
+                            )
+                        }
+
+                        if (!first.node.arguments.hasSameArgumentsAs(second.node.arguments)) {
+                            throw ValidationException(
+                                "Fields '${first.responseName}' must have the same arguments",
+                                first.node.selectionNode
+                            )
+                        }
+
+                        val mergedChildren = first.node.children.flatMap { it.selectionSet(first.type.unwrapped()) } +
+                            second.node.children.flatMap { it.selectionSet(second.type.unwrapped()) }
+
+                        fieldsInSetCanMerge(mergedChildren, visited)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun ArgumentNodes?.hasSameArgumentsAs(other: ArgumentNodes?): Boolean {
+        if (this == null && other == null) {
+            return true
+        }
+        if (this == null || other == null) {
+            return false
+        }
+        if (size != other.size) {
+            return false
+        }
+        return all { (name, value) -> other[name].isSameValueAs(value) }
+    }
+
+    private fun ValueNode?.isSameValueAs(other: ValueNode?): Boolean {
+        if (this == null && other == null) {
+            return true
+        }
+        if (this == null || other == null) {
+            return false
+        }
+        return when (this) {
+            is ValueNode.VariableNode -> other is ValueNode.VariableNode && name.value == other.name.value
+            is ValueNode.NumberValueNode -> other is ValueNode.NumberValueNode && value == other.value
+            is ValueNode.DoubleValueNode -> other is ValueNode.DoubleValueNode && value == other.value
+            is ValueNode.StringValueNode -> other is ValueNode.StringValueNode && value == other.value
+            is ValueNode.BooleanValueNode -> other is ValueNode.BooleanValueNode && value == other.value
+            is ValueNode.NullValueNode -> other is ValueNode.NullValueNode
+            is ValueNode.EnumValueNode -> other is ValueNode.EnumValueNode && value == other.value
+            is ValueNode.ListValueNode -> other is ValueNode.ListValueNode && values.size == other.values.size &&
+                values.zip(other.values).all { (a, b) -> a.isSameValueAs(b) }
+
+            is ValueNode.ObjectValueNode -> other is ValueNode.ObjectValueNode && fields.size == other.fields.size &&
+                fields.sortedBy { it.name.value }.zip(other.fields.sortedBy { it.name.value }).all { (a, b) ->
+                    a.name.value == b.name.value && a.value.isSameValueAs(b.value)
+                }
+
+            is ValueNode.ObjectValueNode.ObjectFieldNode -> other is ValueNode.ObjectValueNode.ObjectFieldNode &&
+                name.value == other.name.value && value.isSameValueAs(other.value)
+        }
+    }
+
+    data class FieldWithType(val node: Execution.Node, val parentType: Type) {
+        val responseName = node.selectionNode.aliasOrName.value
+        val fieldName = node.selectionNode.name.value
+        val type: Type = node.field.returnType
+
+        // Validation key used to de-duplicate fields in the same selection set
+        val validationKey = FieldValidationKey(
+            selection = node.selectionNode,
+            parentType = parentType
+        )
+    }
+
+    data class FieldValidationKey(
+        val selection: FieldNode,
+        val parentType: Type
+    )
+
+    data class KeyPair(
+        val first: FieldValidationKey,
+        val second: FieldValidationKey
+    )
+
+    // https://spec.graphql.org/September2026/#SameResponseShape()
+    private fun sameResponseShape(
+        first: FieldWithType,
+        second: FieldWithType,
+        visited: MutableMap<KeyPair, Boolean>
+    ): Boolean {
+        val key = KeyPair(first.validationKey, second.validationKey)
+        val reverseKey = KeyPair(second.validationKey, first.validationKey)
+
+        visited[key]?.let { return it }
+        visited[reverseKey]?.let {
+            visited[key] = it
+            return it
+        }
+
+        fun Boolean.andCache(): Boolean {
+            visited[key] = this
+            visited[reverseKey] = this
+            return this
+        }
+
+        var typeA = first.type
+        var typeB = second.type
+
+        while (typeA.kind == TypeKind.NON_NULL || typeB.kind == TypeKind.NON_NULL || typeA.kind == TypeKind.LIST || typeB.kind == TypeKind.LIST) {
+            if (typeA.kind == TypeKind.NON_NULL || typeB.kind == TypeKind.NON_NULL) {
+                if (typeA.kind != TypeKind.NON_NULL || typeB.kind != TypeKind.NON_NULL) {
+                    return false.andCache()
+                }
+                // Get the nullable types. Both are non-nullable types, so ofType!! is safe to call.
+                typeA = typeA.ofType!!
+                typeB = typeB.ofType!!
+            }
+
+            if (typeA.kind == TypeKind.LIST || typeB.kind == TypeKind.LIST) {
+                if (typeA.kind != TypeKind.LIST || typeB.kind != TypeKind.LIST) {
+                    return false.andCache()
+                }
+                // Get the element types. Both are list types, so ofType!! is safe to call.
+                typeA = typeA.ofType!!
+                typeB = typeB.ofType!!
+            }
+        }
+
+        if (typeA.kind == TypeKind.SCALAR || typeA.kind == TypeKind.ENUM || typeB.kind == TypeKind.SCALAR || typeB.kind == TypeKind.ENUM) {
+            return (typeA.kind == typeB.kind && typeA.name == typeB.name).andCache()
+        }
+
+        val mergedSet = first.node.children.flatMap { it.selectionSet(typeA) } +
+            second.node.children.flatMap { it.selectionSet(typeB) }
+        val mergedSelectionsByName = mergedSet.distinctBy { it.validationKey }.groupBy { it.responseName }
+
+        for (subfields in mergedSelectionsByName.values) {
+            for (firstIndex in subfields.indices) {
+                for (secondIndex in firstIndex + 1 until subfields.size) {
+                    if (!sameResponseShape(subfields[firstIndex], subfields[secondIndex], visited)) {
+                        return false.andCache()
+                    }
+                }
+            }
+        }
+
+        return true.andCache()
+    }
+
+    private fun Execution.selectionSet(parentType: Type): List<FieldWithType> = when (this) {
+        is Execution.Fragment -> elements.flatMap { it.selectionSet(condition.onType) }
+        is Execution.Node -> listOf(FieldWithType(this, parentType))
+    }
 }
