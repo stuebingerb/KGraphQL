@@ -217,33 +217,123 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
         node: FieldNode,
         ctx: InterpreterContext
     ): Execution.Remote {
-        fun List<SelectionNode>.namedFragments(): List<Execution.Fragment> = flatMap { selectionNode ->
-            when (selectionNode) {
-                is FragmentSpreadNode -> {
-                    val fragment = findFragmentType(selectionNode, ctx, null)
-                    fragment.elements.map { it.selectionNode }.namedFragments() + fragment
-                }
-
-                is InlineFragmentNode -> {
-                    selectionNode.selectionSet.selections.namedFragments()
-                }
-
-                is FieldNode -> {
-                    selectionNode.selectionSet?.selections.orEmpty().namedFragments()
-                }
-            }
-        }
-
         // If we don't have an entry in remoteTypesBySchema we are querying a local type (can happen with stitched fields)
         // TODO: should be more obvious and maybe we need a "typesBySchema", not only for remotes
         val typesFromSameSchema =
             (schemaModel.remoteTypesBySchema[field.remoteUrl]
                 ?: schemaModel.allTypes).mapNotNullTo(HashSet()) { it.name }
 
+        // Returns the type of field [fieldName] on [this] type, or the type itself
+        fun Type.fieldType(fieldName: String): Type = unwrapped()[fieldName]?.returnType ?: this
+
+        // Returns the type of [this] inline fragment's type condition
+        fun InlineFragmentNode.conditionTypeOrNull(): Type? = schemaModel.allTypesByName[typeCondition?.name?.value]
+
+        // Filters [this] list of selection nodes for fields that belong to the given [type] itself, i.e. are not
+        // stitched from a different schema.
+        fun List<SelectionNode>.filterForType(type: Type): List<SelectionNode> {
+            // The non-stitched (schema-local) field names of this [type]
+            val nonStitchedFieldNames: Set<String> =
+                type.unwrapped().fields?.filterNot { it is Field.RemoteOperation<*, *> }
+                    ?.mapTo(mutableSetOf()) { it.name }
+                    .orEmpty() + "__typename"
+            return mapNotNull { node ->
+                when (node) {
+                    is FieldNode if (node.name.value in nonStitchedFieldNames) -> FieldNode(
+                        parent = node.parent,
+                        alias = node.alias,
+                        name = node.name,
+                        arguments = node.arguments,
+                        directives = node.directives
+                    ).finalize(
+                        node.selectionSet?.let { selectionSetNode ->
+                            SelectionSetNode(
+                                selectionSetNode.loc,
+                                selectionSetNode.selections.filterForType(type.fieldType(node.name.value))
+                            )
+                        },
+                        node.loc
+                    )
+
+                    is InlineFragmentNode -> InlineFragmentNode(
+                        parent = node.parent,
+                        directives = node.directives,
+                        typeCondition = node.typeCondition
+                    ).finalize(
+                        SelectionSetNode(
+                            node.selectionSet.loc,
+                            node.selectionSet.selections.filterForType(node.conditionTypeOrNull() ?: type)
+                        ),
+                        node.loc
+                    ).takeIf { it.selectionSet.selections.isNotEmpty() }
+
+                    is FragmentSpreadNode -> {
+                        val fragment = findFragmentType(node, ctx, null)
+                        val currentType = fragment.condition.onType
+                        node.takeIf { currentType.name in typesFromSameSchema }
+                    }
+
+                    else -> null
+                }
+            }
+        }
+
+        // Find reachable named fragments used on this [SelectionNode] based on types from the same schema in
+        // order to include them in remote queries
+        fun SelectionNode.reachableNamedFragments(type: Type): List<Execution.Fragment> = when (this) {
+            is FieldNode -> {
+                val currentType = type.fieldType(name.value)
+                selectionSet?.selections?.filterForType(currentType)
+                    ?.flatMap { it.reachableNamedFragments(currentType) }.orEmpty()
+            }
+
+            is InlineFragmentNode -> {
+                val currentType = conditionTypeOrNull() ?: type
+                if (currentType.name in typesFromSameSchema) {
+                    selectionSet.selections.filterForType(currentType)
+                        .flatMap { it.reachableNamedFragments(currentType) }
+                } else {
+                    emptyList()
+                }
+            }
+
+            is FragmentSpreadNode -> {
+                val fragment = findFragmentType(this, ctx, null)
+                val currentType = fragment.condition.onType
+                if (currentType.name in typesFromSameSchema) {
+                    val filteredSelections =
+                        fragment.elements.map { it.selectionNode }.filterForType(fragment.condition.onType)
+                    val filteredFragment = Execution.Fragment(
+                        selectionNode = fragment.selectionNode,
+                        condition = fragment.condition,
+                        elements = filteredSelections.map {
+                            fragment.condition.onType.handleSelectionFieldOrFragment(it, ctx)
+                        },
+                        directives = fragment.directives,
+                        parent = fragment.parent
+                    )
+                    listOf(filteredFragment) + filteredSelections.flatMap { it.reachableNamedFragments(currentType) }
+                } else {
+                    emptyList()
+                }
+            }
+        }
+
         val nodeArgs = node.arguments?.toArguments()
         val usedVariableNames = nodeArgs.orEmpty().values
             .filterIsInstance<ValueNode.VariableNode>()
             .mapTo(HashSet()) { it.name.value }
+        val filteredSelectionNode = FieldNode(
+            parent = node.parent,
+            alias = node.alias,
+            name = node.name,
+            arguments = node.arguments,
+            directives = node.directives
+        ).finalize(
+            node.selectionSet?.selections?.filterForType(field.returnType)
+                ?.let { SelectionSetNode(node.selectionSet?.loc, it) },
+            node.loc
+        )
         return Execution.Remote(
             selectionNode = node,
             field = field,
@@ -251,9 +341,10 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
             arguments = nodeArgs,
             directives = node.directives?.lookup(ctx),
             variables = ctx.declaredVariables?.filter { it.variable.name.value in usedVariableNames },
-            namedFragments = node.selectionSet?.selections?.namedFragments()
-                ?.filter { it.condition.onType.name in typesFromSameSchema }
-                ?.distinctBy { (it.selectionNode as FragmentSpreadNode).name.value },
+            namedFragments = filteredSelectionNode.selectionSet?.selections.orEmpty()
+                .flatMap { it.reachableNamedFragments(field.returnType) }
+                .distinctBy { (it.selectionNode as FragmentSpreadNode).name.value },
+            filteredSelectionNode = filteredSelectionNode,
             remoteUrl = field.remoteUrl,
             remoteOperation = field.remoteQuery,
             operationType = when {
