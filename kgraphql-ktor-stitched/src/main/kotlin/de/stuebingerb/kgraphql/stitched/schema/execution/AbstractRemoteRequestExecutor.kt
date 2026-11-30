@@ -117,8 +117,8 @@ abstract class AbstractRemoteRequestExecutor(private val objectMapper: ObjectMap
 
     private fun StringBuilder.addSelectionsForField(node: Execution.Remote) {
         val filteredSelections =
-            node.selectionNode.selectionSet?.selections?.filterForType(node.field.returnType).orEmpty()
-        if (filteredSelections.isNotEmpty()) {
+            node.selectionNode.selectionSet?.selections?.filterForType(node.field.returnType)
+        if (filteredSelections != null) {
             append("{")
             filteredSelections.forEach {
                 addSelection(it, node.field.returnType)
@@ -131,13 +131,11 @@ abstract class AbstractRemoteRequestExecutor(private val objectMapper: ObjectMap
         val fragmentName =
             (fragment.selectionNode as SelectionNode.FragmentNode.FragmentSpreadNode).name.value
         val filteredSelections = fragment.elements.map { it.selectionNode }.filterForType(fragment.condition.onType)
-        if (filteredSelections.isNotEmpty()) {
-            appendLine("fragment $fragmentName on ${fragment.condition.onType.name} {")
-            filteredSelections.forEach {
-                addSelection(it, fragment.condition.onType)
-            }
-            appendLine("}")
+        appendLine("fragment $fragmentName on ${fragment.condition.onType.name} {")
+        filteredSelections.forEach {
+            addSelection(it, fragment.condition.onType)
         }
+        appendLine("}")
     }
 
     /**
@@ -163,12 +161,12 @@ abstract class AbstractRemoteRequestExecutor(private val objectMapper: ObjectMap
                         }
                         "${argumentNode.name.value}: $argumentValue"
                     } ?: ""
-                val nodeSelections = selection.selectionSet?.selections.orEmpty()
+                val nodeSelections = selection.selectionSet?.selections
                 val currentType =
                     type.unwrapped().fields?.firstOrNull { it.name == selection.name.value }?.returnType ?: type
-                val filteredSelections = nodeSelections.filterForType(currentType)
+                val filteredSelections = nodeSelections?.filterForType(currentType)
                 appendLine("${selection.alias()}${selection.name.value}$selectionArgs")
-                if (filteredSelections.isNotEmpty()) {
+                if (filteredSelections != null) {
                     appendLine("{")
                     filteredSelections.forEach { sub ->
                         addSelection(sub, currentType)

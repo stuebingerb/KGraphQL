@@ -197,16 +197,18 @@ internal class Parser {
     }
 
     /**
-     * SelectionSet : { Selection+ }
+     * SelectionSet : { Selection* }
      */
     private fun parseSelectionSet(parent: SelectionNode?): SelectionSetNode {
         val start = lexer.token
+        expectToken(BRACE_L)
+        val selections = mutableListOf<SelectionNode>()
+        while (peek(SPREAD) || peek(NAME)) {
+            selections.add(parseSelection(parent))
+        }
+        expectToken(BRACE_R)
         return SelectionSetNode(
-            selections = many(
-                BRACE_L,
-                { parseSelection(parent) },
-                BRACE_R
-            ),
+            selections = selections,
             loc = loc(start)
         )
     }

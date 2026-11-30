@@ -437,6 +437,66 @@ class StitchedSchemaExecutionTest {
         }
 
     @Test
+    fun `stitched schema with nested remote objects and empty selection set should work as expected`() = testApplication {
+        data class RemoteChild(val childFoo: String, val childChild: RemoteChild?)
+        data class RemoteParent(val foo: String, val child: RemoteChild)
+
+        fun SchemaBuilder.remoteSchema() = query("remote") {
+            resolver { -> RemoteParent("parent", RemoteChild("child", RemoteChild("childChild", null))) }
+        }
+        install(GraphQL.FeatureInstance("KGraphql - Remote")) {
+            endpoint = "remote"
+            schema {
+                remoteSchema()
+            }
+        }
+        install(StitchedGraphQL.FeatureInstance("KGraphql - Local")) {
+            endpoint = "local"
+            stitchedSchema {
+                configure {
+                    remoteExecutor = TestRemoteRequestExecutor(client, objectMapper)
+                }
+                localSchema {
+                    query("local") {
+                        resolver { -> "local" }
+                    }
+                }
+                remoteSchema("remote") {
+                    getRemoteSchema {
+                        remoteSchema()
+                    }
+                }
+            }
+        }
+
+        val sdl = client.get("local?schema").bodyAsText()
+        sdl shouldBe """
+            type Query {
+              local: String!
+              remote: RemoteParent!
+            }
+
+            type RemoteChild {
+              childChild: RemoteChild
+              childFoo: String!
+            }
+
+            type RemoteParent {
+              child: RemoteChild!
+              foo: String!
+            }
+
+        """.trimIndent()
+
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(graphqlRequest("{ remote { __typename foo child { __typename childFoo childChild {  } } } }"))
+        }.bodyAsText() shouldBe """
+            {"data":{"remote":{"__typename":"RemoteParent","foo":"parent","child":{"__typename":"RemoteChild","childFoo":"child","childChild":{}}}}}
+        """.trimIndent()
+    }
+
+    @Test
     fun `stitched schema with union remote query execution should work as expected`() = testApplication {
         fun SchemaBuilder.unionRemoteSchema() = run {
             query("remote") {
@@ -749,6 +809,31 @@ class StitchedSchemaExecutionTest {
             )
         }.bodyAsText() shouldBe """
             {"data":{"remote2WithChild":{"__typename":"RemoteWithUnionChild","foo":"foo","child":{"__typename":"RemoteB","foo2":"foo2","bar2":1337}}}}
+        """.trimIndent()
+
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    query {
+                        remote2WithChild {
+                            __typename
+                            foo
+                            child {
+                                __typename
+                                ...on RemoteA { foo1 }
+                                ...on RemoteB { ...nestedRemoteFragment2 }
+                            }
+                        }
+                    }
+
+                    fragment nestedRemoteFragment2 on RemoteB { }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+            {"data":{"remote2WithChild":{"__typename":"RemoteWithUnionChild","foo":"foo","child":{"__typename":"RemoteB"}}}}
         """.trimIndent()
     }
 

@@ -29,11 +29,11 @@ import kotlinx.serialization.json.JsonPrimitive
 fun Execution.getFields(): List<String> = when (this) {
     is Execution.Fragment -> elements.flatMap(Execution::getFields)
     is Execution.Node -> {
-        if (children.isEmpty()) {
+        if (selectionNode.selectionSet == null) {
             listOf(key)
         } else {
             children
-                .filterNot { it is Execution.Node && it.children.isNotEmpty() }
+                .filterNot { it is Execution.Node && it.selectionNode.selectionSet != null }
                 .flatMap(Execution::getFields)
         }
     }

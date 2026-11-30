@@ -65,7 +65,7 @@ class ParserTest {
     @Test
     fun `parse provides useful errors`() {
         shouldThrowExactly<InvalidSyntaxException> { parse("{") }.run {
-            message shouldBe "Syntax Error: Expected Name, found <EOF>."
+            message shouldBe "Syntax Error: Expected \"}\", found <EOF>."
             positions!!.size shouldBe 1
             locations!!.size shouldBe 1
             positions!!.first() shouldBe 1
@@ -75,7 +75,7 @@ class ParserTest {
             }
 
             prettyPrint() shouldBe """
-                        |Syntax Error: Expected Name, found <EOF>.
+                        |Syntax Error: Expected "}", found <EOF>.
                         |
                         |GraphQL request:1:2
                         |1 | {
@@ -111,7 +111,7 @@ class ParserTest {
         }
 
         shouldThrowSyntaxError("{ \"\"") {
-            message shouldBe "Syntax Error: Expected Name, found String \"\"."
+            message shouldBe "Syntax Error: Expected \"}\", found String \"\"."
             1 to 3
         }
     }

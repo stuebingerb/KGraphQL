@@ -384,7 +384,7 @@ class FragmentsSpecificationTest : BaseSchemaTest() {
             }
         """.trimIndent()
         ) shouldBe """
-            {"errors":[{"message":"Fragments can only be specified on object types, interfaces, and unions but 'FilmType' is ENUM on inline fragment","locations":[{"line":4,"column":13}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
+            {"errors":[{"message":"Selection set is not allowed on property 'type' of kind 'ENUM'","locations":[{"line":3,"column":9}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
         """.trimIndent()
 
         testedSchema.executeBlocking(
@@ -400,7 +400,7 @@ class FragmentsSpecificationTest : BaseSchemaTest() {
             }
         """.trimIndent()
         ) shouldBe """
-            {"errors":[{"message":"Fragments can only be specified on object types, interfaces, and unions but 'FilmType' is ENUM on inline fragment","locations":[{"line":4,"column":13}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
+            {"errors":[{"message":"Selection set is not allowed on property 'type' of kind 'ENUM'","locations":[{"line":3,"column":9}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
         """.trimIndent()
 
         testedSchema.executeBlocking(
@@ -463,7 +463,7 @@ class FragmentsSpecificationTest : BaseSchemaTest() {
             }
         """.trimIndent()
         ) shouldBe """
-            {"errors":[{"message":"Fragments can only be specified on object types, interfaces, and unions but 'Int' is SCALAR on inline fragment","locations":[{"line":4,"column":13}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
+            {"errors":[{"message":"Selection set is not allowed on property 'year' of kind 'SCALAR'","locations":[{"line":3,"column":9}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
         """.trimIndent()
 
         testedSchema.executeBlocking(
@@ -479,7 +479,7 @@ class FragmentsSpecificationTest : BaseSchemaTest() {
             }
         """.trimIndent()
         ) shouldBe """
-            {"errors":[{"message":"Fragments can only be specified on object types, interfaces, and unions but 'Int' is SCALAR on inline fragment","locations":[{"line":4,"column":13}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
+            {"errors":[{"message":"Selection set is not allowed on property 'year' of kind 'SCALAR'","locations":[{"line":3,"column":9}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
         """.trimIndent()
 
         testedSchema.executeBlocking(

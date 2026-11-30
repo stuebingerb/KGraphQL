@@ -179,7 +179,7 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
 
                 value is Deferred<*> -> createNode(ctx, value.await(), node, returnType)
 
-                node.children.isNotEmpty() -> createObjectNode(ctx, value, node, returnType)
+                node.selectionNode.selectionSet?.selections != null -> createObjectNode(ctx, value, node, returnType)
 
                 value is String -> CompletableDeferred(jsonNodeFactory.textNode(value))
                 value is Int -> CompletableDeferred(jsonNodeFactory.numberNode(value))
@@ -477,7 +477,7 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
             hasReceiver -> CompletableDeferred(invoke(receiver, *transformedArgs.toTypedArray()))
             isSubscription -> {
                 fun Execution.getSubscriptionArgs(): List<String> = when (this) {
-                    is Execution.Node if children.isEmpty() -> listOf(aliasOrKey)
+                    is Execution.Node if selectionNode.selectionSet == null -> listOf(aliasOrKey)
                     is Execution.Node -> children.flatMap { it.getSubscriptionArgs() }
                     is Execution.Fragment -> elements.flatMap { it.getSubscriptionArgs() }
                 }
