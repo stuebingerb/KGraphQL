@@ -84,7 +84,13 @@ sealed class Execution {
         arguments: ArgumentNodes?,
         directives: Map<Directive, ArgumentNodes?>?,
         variables: List<VariableDefinitionNode>?,
-        val namedFragments: List<Fragment>?,
+        // Reachable named fragments used within [filteredSelectionNode] for types of the respective remote schema,
+        // used to build the remote query to prevent sending unused fragments, or fragments for unknown types to the
+        // remote server.
+        val namedFragments: List<Fragment>,
+        // The [selectionNode] filtered for types of the respective remote schema, used to build the remote query to
+        // prevent sending unknown types to the remote server.
+        val filteredSelectionNode: SelectionNode.FieldNode,
         val remoteUrl: String,
         val remoteOperation: String,
         val operationType: OperationTypeNode,
@@ -98,6 +104,7 @@ sealed class Execution {
             directives,
             variables,
             namedFragments,
+            filteredSelectionNode,
             remoteUrl,
             remoteOperation,
             operationType,

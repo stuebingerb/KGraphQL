@@ -64,6 +64,7 @@ class RemoteArgumentTransformer(val objectMapper: ObjectMapper, genericTypeResol
                     directives = executionNode.directives,
                     variables = executionNode.variables,
                     namedFragments = executionNode.namedFragments,
+                    filteredSelectionNode = executionNode.filteredSelectionNode,
                     remoteUrl = executionNode.remoteUrl,
                     remoteOperation = executionNode.remoteOperation,
                     operationType = executionNode.operationType,

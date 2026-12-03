@@ -826,7 +826,8 @@ public class de/stuebingerb/kgraphql/schema/execution/Execution$Node : de/stuebi
 }
 
 public final class de/stuebingerb/kgraphql/schema/execution/Execution$Remote : de/stuebingerb/kgraphql/schema/execution/Execution$Node {
-	public fun <init> (Lde/stuebingerb/kgraphql/schema/model/ast/SelectionNode$FieldNode;Lde/stuebingerb/kgraphql/schema/structure/Field;Ljava/util/Collection;Lde/stuebingerb/kgraphql/schema/model/ast/ArgumentNodes;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lde/stuebingerb/kgraphql/schema/model/ast/OperationTypeNode;Lde/stuebingerb/kgraphql/schema/execution/Execution;)V
+	public fun <init> (Lde/stuebingerb/kgraphql/schema/model/ast/SelectionNode$FieldNode;Lde/stuebingerb/kgraphql/schema/structure/Field;Ljava/util/Collection;Lde/stuebingerb/kgraphql/schema/model/ast/ArgumentNodes;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Lde/stuebingerb/kgraphql/schema/model/ast/SelectionNode$FieldNode;Ljava/lang/String;Ljava/lang/String;Lde/stuebingerb/kgraphql/schema/model/ast/OperationTypeNode;Lde/stuebingerb/kgraphql/schema/execution/Execution;)V
+	public final fun getFilteredSelectionNode ()Lde/stuebingerb/kgraphql/schema/model/ast/SelectionNode$FieldNode;
 	public final fun getNamedFragments ()Ljava/util/List;
 	public final fun getOperationType ()Lde/stuebingerb/kgraphql/schema/model/ast/OperationTypeNode;
 	public final fun getRemoteOperation ()Ljava/lang/String;

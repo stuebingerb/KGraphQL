@@ -15,7 +15,6 @@ import de.stuebingerb.kgraphql.schema.execution.Execution
 import de.stuebingerb.kgraphql.schema.model.ast.OperationTypeNode
 import de.stuebingerb.kgraphql.schema.model.ast.SelectionNode
 import de.stuebingerb.kgraphql.schema.model.ast.ValueNode
-import de.stuebingerb.kgraphql.schema.structure.Field
 import de.stuebingerb.kgraphql.schema.structure.Type
 import de.stuebingerb.kgraphql.stitched.StitchedGraphqlRequest
 
@@ -107,7 +106,7 @@ abstract class AbstractRemoteRequestExecutor(private val objectMapper: ObjectMap
             append(inputArgs)
             addSelectionsForField(node)
             appendLine("}")
-            node.namedFragments?.forEach { fragment ->
+            node.namedFragments.forEach { fragment ->
                 addSelectionsForFragment(fragment)
             }
         }
@@ -116,8 +115,7 @@ abstract class AbstractRemoteRequestExecutor(private val objectMapper: ObjectMap
     }
 
     private fun StringBuilder.addSelectionsForField(node: Execution.Remote) {
-        val filteredSelections =
-            node.selectionNode.selectionSet?.selections?.filterForType(node.field.returnType)
+        val filteredSelections = node.filteredSelectionNode.selectionSet?.selections
         if (filteredSelections != null) {
             append("{")
             filteredSelections.forEach {
@@ -128,25 +126,12 @@ abstract class AbstractRemoteRequestExecutor(private val objectMapper: ObjectMap
     }
 
     private fun StringBuilder.addSelectionsForFragment(fragment: Execution.Fragment) {
-        val fragmentName =
-            (fragment.selectionNode as SelectionNode.FragmentNode.FragmentSpreadNode).name.value
-        val filteredSelections = fragment.elements.map { it.selectionNode }.filterForType(fragment.condition.onType)
+        val fragmentName = (fragment.selectionNode as SelectionNode.FragmentNode.FragmentSpreadNode).name.value
         appendLine("fragment $fragmentName on ${fragment.condition.onType.name} {")
-        filteredSelections.forEach {
-            addSelection(it, fragment.condition.onType)
+        fragment.elements.forEach {
+            addSelection(it.selectionNode, fragment.condition.onType)
         }
         appendLine("}")
-    }
-
-    /**
-     * Filters [this] list of selection nodes for fields that belong to the given [type] itself, i.e. are not
-     * stitched from a different schema.
-     */
-    private fun List<SelectionNode>.filterForType(type: Type): List<SelectionNode> {
-        val availableFieldNames: Set<String> =
-            type.unwrapped().fields?.filterNot { it is Field.RemoteOperation<*, *> }?.mapTo(mutableSetOf()) { it.name }
-                .orEmpty() + "__typename"
-        return filter { it !is SelectionNode.FieldNode || it.name.value in availableFieldNames }
     }
 
     private fun StringBuilder.addSelection(selection: SelectionNode, type: Type) {
@@ -164,11 +149,10 @@ abstract class AbstractRemoteRequestExecutor(private val objectMapper: ObjectMap
                 val nodeSelections = selection.selectionSet?.selections
                 val currentType =
                     type.unwrapped().fields?.firstOrNull { it.name == selection.name.value }?.returnType ?: type
-                val filteredSelections = nodeSelections?.filterForType(currentType)
                 appendLine("${selection.alias()}${selection.name.value}$selectionArgs")
-                if (filteredSelections != null) {
+                if (nodeSelections != null) {
                     appendLine("{")
-                    filteredSelections.forEach { sub ->
+                    nodeSelections.forEach { sub ->
                         addSelection(sub, currentType)
                     }
                     appendLine("}")

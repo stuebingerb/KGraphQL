@@ -953,6 +953,187 @@ class StitchedSchemaExecutionTest {
     }
 
     @Test
+    fun `stitched schema with fragments inside stitched properties should work as expected`() = testApplication {
+        data class Local(val localFoo: String)
+
+        install(GraphQL.FeatureInstance("KGraphql - Remote1")) {
+            endpoint = "remote1"
+            schema {
+                remoteSchema1WithChild()
+            }
+        }
+        install(GraphQL.FeatureInstance("KGraphql - Remote2")) {
+            endpoint = "remote2"
+            schema {
+                complexRemoteSchema2()
+            }
+        }
+        install(StitchedGraphQL.FeatureInstance("KGraphql - Local")) {
+            endpoint = "local"
+            stitchedSchema {
+                configure {
+                    remoteExecutor = TestRemoteRequestExecutor(client, objectMapper)
+                    localUrl = endpoint
+                }
+                localSchema {
+                    query("local") {
+                        resolver { -> Local("local") }
+                    }
+                }
+                remoteSchema("remote1") {
+                    getRemoteSchema {
+                        remoteSchema1WithChild()
+                    }
+                }
+                remoteSchema("remote2") {
+                    getRemoteSchema {
+                        complexRemoteSchema2()
+                    }
+                }
+                type("Remote1WithChild") {
+                    stitchedProperty("stitchedRemote") {
+                        nullable = false
+                        remoteQuery("remote2")
+                    }
+                    stitchedProperty("remote1") {
+                        nullable = true
+                        remoteQuery("remote2")
+                    }
+                }
+                type("Remote2") {
+                    stitchedProperty("stitchedRemote") {
+                        nullable = true
+                        remoteQuery("remote1")
+                    }
+                }
+            }
+        }
+
+        val sdl = client.get("local?schema").bodyAsText()
+        sdl shouldBe """
+            type Child {
+              childFoo: String!
+            }
+            
+            type Local {
+              localFoo: String!
+            }
+            
+            type Query {
+              local: Local!
+              remote1: Remote1WithChild!
+              remote2: Remote2!
+            }
+            
+            type Remote1WithChild {
+              child: Child!
+              foo1: String!
+              remote1: Remote2
+              stitchedRemote: Remote2!
+            }
+            
+            type Remote2 {
+              bar2: Int!
+              foo2: String!
+              stitchedRemote: Remote1WithChild
+            }
+
+        """.trimIndent()
+
+        // remoteFragment1a is intentionally duplicated to validate that its definition not sent twice
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    query {
+                        remote1 {
+                            __typename
+                            ...remoteFragment1a
+                            ...remoteFragment1a
+                        }
+                    }
+
+                    fragment remoteFragment1a on Remote1WithChild {
+                        foo1
+                        stitchedRemote { ...remoteFragment2 }
+                    }
+                    
+                    fragment remoteFragment1b on Remote1WithChild {
+                        __typename
+                        foo1
+                    }
+
+                    fragment remoteFragment2 on Remote2 {
+                        __typename
+                        foo2
+                        bar2
+                        stitchedRemote { ...remoteFragment1b }
+                    }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+            {"data":{"remote1":{"__typename":"Remote1WithChild","foo1":"remote1","stitchedRemote":{"__typename":"Remote2","foo2":"remote2Foo","bar2":42,"stitchedRemote":{"__typename":"Remote1WithChild","foo1":"remote1"}}}}}
+        """.trimIndent()
+
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    query {
+                        remote1 {
+                            __typename
+                            foo1
+                            stitchedRemote {
+                                foo2
+                                stitchedRemote {
+                                    ...remoteFragment1
+                                }
+                            }
+                        }
+                    }
+
+                    fragment remoteFragment1 on Remote1WithChild {
+                        __typename
+                        foo1
+                    }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+            {"data":{"remote1":{"__typename":"Remote1WithChild","foo1":"remote1","stitchedRemote":{"foo2":"remote2Foo","stitchedRemote":{"__typename":"Remote1WithChild","foo1":"remote1"}}}}}
+        """.trimIndent()
+
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    query {
+                        remote1 {
+                            __typename
+                            child {
+                                __typename
+                                ... nestedFragment
+                            }
+                        }
+                    }
+
+                    fragment nestedFragment on Child {
+                      __typename
+                      childFoo
+                    }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+            {"data":{"remote1":{"__typename":"Remote1WithChild","child":{"__typename":"Child","childFoo":"childFoo"}}}}
+        """.trimIndent()
+    }
+
+    @Test
     fun `stitched schema with enums should work as expected`() = testApplication {
         install(GraphQL.FeatureInstance("KGraphql - Remote")) {
             endpoint = "remote"
