@@ -10,6 +10,8 @@ style:
     active: false
   ReturnCount:
     active: false
+  StringShouldBeRawString:
+    active: false
   ThrowsCount:
     active: false
   UnusedPrivateProperty:
