@@ -53,7 +53,7 @@ sealed class SelectionNode(val parent: SelectionNode?) : ASTNode() {
             override val loc get() = _loc
             val selectionSet get() = _selectionSet!!
 
-            internal fun finalize(selectionSet: SelectionSetNode?, loc: Location?): InlineFragmentNode {
+            internal fun finalize(selectionSet: SelectionSetNode, loc: Location?): InlineFragmentNode {
                 _selectionSet = selectionSet
                 _loc = loc
                 return this
