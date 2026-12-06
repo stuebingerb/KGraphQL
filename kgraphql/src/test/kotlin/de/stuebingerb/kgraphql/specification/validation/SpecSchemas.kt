@@ -5,6 +5,7 @@ import de.stuebingerb.kgraphql.schema.SchemaPrinter
 import de.stuebingerb.kgraphql.schema.dsl.SchemaBuilder
 import de.stuebingerb.kgraphql.schema.scalar.ID
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 
 /**
@@ -152,10 +153,61 @@ class SpecSchemas {
             unionType<HumanOrAlien>()
         }
 
+        val baseSchemaWithCatOwner: SchemaBuilder.() -> Unit = {
+            query("dog") {
+                resolver<Dog?> { null }
+            }
+            query("findDog") {
+                resolver<Dog?, FindDogInput?> { searchBy: FindDogInput? -> null }
+            }
+
+            enum<DogCommand>()
+            enum<CatCommand>()
+
+            type<Alien>()
+            type<Human>()
+            type<Sentient>()
+            type<Pet>()
+
+            type<Cat> {
+                property("doesKnowCommand") {
+                    resolver { cat: Cat, catCommand: CatCommand -> false }
+                }
+                property<Human?>("owner") {
+                    resolver { cat: Cat -> null }
+                }
+            }
+            type<Dog> {
+                property("doesKnowCommand") {
+                    resolver { dog: Dog, dogCommand: DogCommand -> true }
+                }
+                property("isHouseTrained") {
+                    resolver { dog: Dog, atOtherHomes: Boolean? -> true }
+                }
+            }
+
+            unionType<CatOrDog>()
+            unionType<DogOrHuman>()
+            unionType<HumanOrAlien>()
+        }
+
         // https://spec.graphql.org/September2026/#example-3aac3
         val withBooleanList: SchemaBuilder.() -> Unit = {
             query("booleanList") {
                 resolver { booleanListArg: List<Boolean>? -> true }
+            }
+        }
+
+        // https://spec.graphql.org/September2026/#example-9bada
+        val withAdditionalRootTypes: SchemaBuilder.() -> Unit = {
+            query("human") {
+                resolver<Human?> { null }
+            }
+            query("pet") {
+                resolver<Pet?> { null }
+            }
+            query("catOrDog") {
+                resolver<CatOrDog?> { null }
             }
         }
 
@@ -332,6 +384,15 @@ class SpecSchemas {
             interface Resource implements Node {
               id: ID!
               url: String
+            }
+            
+        """.trimIndent()
+
+        SchemaPrinter().print(schema { withAdditionalRootTypes() }) shouldContain """
+            type Query {
+              catOrDog: CatOrDog
+              human: Human
+              pet: Pet
             }
             
         """.trimIndent()
