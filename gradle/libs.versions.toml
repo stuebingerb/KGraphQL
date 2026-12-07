@@ -8,7 +8,7 @@ jackson = "2.23.0"
 ktor = "3.6.2"
 junit-jupiter = "6.1.3"
 kotest = "6.2.7"
-ktlint = "14.2.0"
+ktlint = "15.0.1"
 kdataloader = "1.0.0"
 
 [plugins]
