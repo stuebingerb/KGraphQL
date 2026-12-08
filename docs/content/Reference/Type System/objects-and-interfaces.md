@@ -327,7 +327,8 @@ Running this against a Database would execute 11 SQL queries:
 First fetch the 10 people. Then loop through each of them and fetch their first 5 friends one by one.
 
 While what we would like is to fetch the first 10 people in 1 SQL and then fetch the first 5 friends for all those 10
-people in the second query. That's what the `dataProperty` will solve for you.
+people in the second query. That's what the `dataProperty` will solve for you. It batches the loads with
+[KDataLoader](https://github.com/nidomiro/KDataLoader), which also provides `ExecutionResult` for the `loader` results.
 
 === "Example"
     ```kotlin

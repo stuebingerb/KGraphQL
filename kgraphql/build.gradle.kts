@@ -29,6 +29,8 @@ benchmark {
 }
 
 dependencies {
+    // api: BatchLoader, ExecutionResult and the loader factory are part of the data loader API
+    api(libs.kdataloader)
     implementation(kotlin("reflect"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)

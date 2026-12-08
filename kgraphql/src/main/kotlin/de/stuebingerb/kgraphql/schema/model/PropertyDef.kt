@@ -1,7 +1,7 @@
 package de.stuebingerb.kgraphql.schema.model
 
 import de.stuebingerb.kgraphql.Context
-import nidomiro.kdataloader.factories.DataLoaderFactory
+import nidomiro.kdataloader.factories.TimedAutoDispatcherDataLoaderFactory
 import kotlin.reflect.KProperty1
 import kotlin.reflect.KType
 
@@ -36,7 +36,7 @@ interface PropertyDef<T> : Depreciable, DescribedDef {
      */
     open class DataLoadedFunction<T, K, R>(
         override val name: String,
-        val loader: DataLoaderFactory<K, R>,
+        val loader: TimedAutoDispatcherDataLoaderFactory<K, R>,
         val prepare: FunctionWrapper<K>,
         val returnType: KType,
         override val description: String? = null,

@@ -1243,13 +1243,13 @@ public abstract interface class de/stuebingerb/kgraphql/schema/model/PropertyDef
 }
 
 public class de/stuebingerb/kgraphql/schema/model/PropertyDef$DataLoadedFunction : de/stuebingerb/kgraphql/schema/model/PropertyDef {
-	public fun <init> (Ljava/lang/String;Lnidomiro/kdataloader/factories/DataLoaderFactory;Lde/stuebingerb/kgraphql/schema/model/FunctionWrapper;Lkotlin/reflect/KType;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function2;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Lnidomiro/kdataloader/factories/DataLoaderFactory;Lde/stuebingerb/kgraphql/schema/model/FunctionWrapper;Lkotlin/reflect/KType;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function2;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lnidomiro/kdataloader/factories/TimedAutoDispatcherDataLoaderFactory;Lde/stuebingerb/kgraphql/schema/model/FunctionWrapper;Lkotlin/reflect/KType;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function2;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Lnidomiro/kdataloader/factories/TimedAutoDispatcherDataLoaderFactory;Lde/stuebingerb/kgraphql/schema/model/FunctionWrapper;Lkotlin/reflect/KType;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function2;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getAccessRule ()Lkotlin/jvm/functions/Function2;
 	public fun getDeprecationReason ()Ljava/lang/String;
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getInputValues ()Ljava/util/List;
-	public final fun getLoader ()Lnidomiro/kdataloader/factories/DataLoaderFactory;
+	public final fun getLoader ()Lnidomiro/kdataloader/factories/TimedAutoDispatcherDataLoaderFactory;
 	public fun getName ()Ljava/lang/String;
 	public final fun getPrepare ()Lde/stuebingerb/kgraphql/schema/model/FunctionWrapper;
 	public final fun getReturnType ()Lkotlin/reflect/KType;
@@ -1988,13 +1988,13 @@ public abstract class de/stuebingerb/kgraphql/schema/structure/Field : de/stuebi
 }
 
 public final class de/stuebingerb/kgraphql/schema/structure/Field$DataLoader : de/stuebingerb/kgraphql/schema/structure/Field {
-	public fun <init> (Lde/stuebingerb/kgraphql/schema/model/PropertyDef$DataLoadedFunction;Lnidomiro/kdataloader/factories/DataLoaderFactory;Lde/stuebingerb/kgraphql/schema/structure/Type;Ljava/util/List;)V
+	public fun <init> (Lde/stuebingerb/kgraphql/schema/model/PropertyDef$DataLoadedFunction;Lnidomiro/kdataloader/factories/TimedAutoDispatcherDataLoaderFactory;Lde/stuebingerb/kgraphql/schema/structure/Type;Ljava/util/List;)V
 	public fun checkAccess (Ljava/lang/Object;Lde/stuebingerb/kgraphql/Context;)V
 	public fun getArguments ()Ljava/util/List;
 	public fun getDeprecationReason ()Ljava/lang/String;
 	public fun getDescription ()Ljava/lang/String;
 	public final fun getKql ()Lde/stuebingerb/kgraphql/schema/model/PropertyDef$DataLoadedFunction;
-	public final fun getLoader ()Lnidomiro/kdataloader/factories/DataLoaderFactory;
+	public final fun getLoader ()Lnidomiro/kdataloader/factories/TimedAutoDispatcherDataLoaderFactory;
 	public fun getName ()Ljava/lang/String;
 	public fun getReturnType ()Lde/stuebingerb/kgraphql/schema/structure/Type;
 	public fun isDeprecated ()Z
@@ -2650,236 +2650,5 @@ public class de/stuebingerb/kgraphql/schema/structure/TypeProxy : de/stuebingerb
 
 public final class de/stuebingerb/kgraphql/schema/structure/ValidationKt {
 	public static final fun validateName (Ljava/lang/String;)V
-}
-
-public abstract class nidomiro/kdataloader/BatchMode {
-}
-
-public final class nidomiro/kdataloader/BatchMode$LoadImmediately : nidomiro/kdataloader/BatchMode {
-	public static final field INSTANCE Lnidomiro/kdataloader/BatchMode$LoadImmediately;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class nidomiro/kdataloader/BatchMode$LoadInBatch : nidomiro/kdataloader/BatchMode {
-	public fun <init> ()V
-	public fun <init> (Ljava/lang/Integer;)V
-	public synthetic fun <init> (Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/Integer;
-	public final fun copy (Ljava/lang/Integer;)Lnidomiro/kdataloader/BatchMode$LoadInBatch;
-	public static synthetic fun copy$default (Lnidomiro/kdataloader/BatchMode$LoadInBatch;Ljava/lang/Integer;ILjava/lang/Object;)Lnidomiro/kdataloader/BatchMode$LoadInBatch;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBatchSize ()Ljava/lang/Integer;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class nidomiro/kdataloader/Cache {
-	public abstract fun clear (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun get (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun getOrCreate (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun store (Ljava/lang/Object;Lkotlinx/coroutines/CompletableDeferred;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class nidomiro/kdataloader/CacheKt {
-	public static final fun getOrCreate (Lnidomiro/kdataloader/Cache;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class nidomiro/kdataloader/CoroutineMapCache : nidomiro/kdataloader/Cache {
-	public fun <init> ()V
-	public fun <init> (Ljava/util/Map;)V
-	public synthetic fun <init> (Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun clear (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun get (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun getOrCreate (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun store (Ljava/lang/Object;Lkotlinx/coroutines/CompletableDeferred;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class nidomiro/kdataloader/DataLoader {
-	public abstract fun clear (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun clearAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun createStatisticsSnapshot (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun dispatch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun getOptions ()Lnidomiro/kdataloader/DataLoaderOptions;
-	public abstract fun loadAsync (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun loadManyAsync ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun prime (Ljava/lang/Object;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun prime (Ljava/lang/Object;Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class nidomiro/kdataloader/DataLoaderKt {
-	public static final fun prime (Lnidomiro/kdataloader/SimpleDataLoaderImpl;Lkotlin/Pair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun primeFailure (Lnidomiro/kdataloader/SimpleDataLoaderImpl;Lkotlin/Pair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public class nidomiro/kdataloader/DataLoaderOptions {
-	public fun <init> ()V
-	public fun <init> (Lnidomiro/kdataloader/Cache;ZLnidomiro/kdataloader/BatchMode;)V
-	public synthetic fun <init> (Lnidomiro/kdataloader/Cache;ZLnidomiro/kdataloader/BatchMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getBatchMode ()Lnidomiro/kdataloader/BatchMode;
-	public final fun getCache ()Lnidomiro/kdataloader/Cache;
-	public final fun getCacheExceptions ()Z
-}
-
-public final class nidomiro/kdataloader/DefaultLoaderQueueImpl : nidomiro/kdataloader/LoaderQueue {
-	public fun <init> ()V
-	public fun enqueue (Ljava/lang/Object;Lkotlinx/coroutines/CompletableDeferred;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun getAllItemsAsList (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract class nidomiro/kdataloader/ExecutionResult {
-}
-
-public final class nidomiro/kdataloader/ExecutionResult$Failure : nidomiro/kdataloader/ExecutionResult {
-	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun component1 ()Ljava/lang/Throwable;
-	public final fun copy (Ljava/lang/Throwable;)Lnidomiro/kdataloader/ExecutionResult$Failure;
-	public static synthetic fun copy$default (Lnidomiro/kdataloader/ExecutionResult$Failure;Ljava/lang/Throwable;ILjava/lang/Object;)Lnidomiro/kdataloader/ExecutionResult$Failure;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getThrowable ()Ljava/lang/Throwable;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class nidomiro/kdataloader/ExecutionResult$Success : nidomiro/kdataloader/ExecutionResult {
-	public fun <init> (Ljava/lang/Object;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun copy (Ljava/lang/Object;)Lnidomiro/kdataloader/ExecutionResult$Success;
-	public static synthetic fun copy$default (Lnidomiro/kdataloader/ExecutionResult$Success;Ljava/lang/Object;ILjava/lang/Object;)Lnidomiro/kdataloader/ExecutionResult$Success;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getValue ()Ljava/lang/Object;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class nidomiro/kdataloader/LoaderQueue {
-	public abstract fun enqueue (Ljava/lang/Object;Lkotlinx/coroutines/CompletableDeferred;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun getAllItemsAsList (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class nidomiro/kdataloader/LoaderQueueEntry {
-	public fun <init> (Ljava/lang/Object;Ljava/lang/Object;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun component2 ()Ljava/lang/Object;
-	public final fun copy (Ljava/lang/Object;Ljava/lang/Object;)Lnidomiro/kdataloader/LoaderQueueEntry;
-	public static synthetic fun copy$default (Lnidomiro/kdataloader/LoaderQueueEntry;Ljava/lang/Object;Ljava/lang/Object;ILjava/lang/Object;)Lnidomiro/kdataloader/LoaderQueueEntry;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getKey ()Ljava/lang/Object;
-	public final fun getValue ()Ljava/lang/Object;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public class nidomiro/kdataloader/SimpleDataLoaderImpl : nidomiro/kdataloader/DataLoader {
-	public fun <init> (Lkotlin/jvm/functions/Function2;)V
-	public fun <init> (Lnidomiro/kdataloader/DataLoaderOptions;Lkotlin/jvm/functions/Function2;)V
-	public fun <init> (Lnidomiro/kdataloader/DataLoaderOptions;Lnidomiro/kdataloader/statistics/StatisticsCollector;Lkotlin/jvm/functions/Function2;)V
-	public fun clear (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun clearAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun createStatisticsSnapshot (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun dispatch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun getOptions ()Lnidomiro/kdataloader/DataLoaderOptions;
-	public fun loadAsync (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun loadManyAsync ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun prime (Ljava/lang/Object;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun prime (Ljava/lang/Object;Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class nidomiro/kdataloader/TimedAutoDispatcherDataLoaderOptions : nidomiro/kdataloader/DataLoaderOptions {
-	public fun <init> ()V
-	public fun <init> (JLnidomiro/kdataloader/Cache;ZLnidomiro/kdataloader/BatchMode;)V
-	public synthetic fun <init> (JLnidomiro/kdataloader/Cache;ZLnidomiro/kdataloader/BatchMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getWaitInterval ()J
-}
-
-public final class nidomiro/kdataloader/TimedAutoDispatcherImpl : nidomiro/kdataloader/SimpleDataLoaderImpl, kotlinx/coroutines/CoroutineScope {
-	public fun <init> (Lnidomiro/kdataloader/TimedAutoDispatcherDataLoaderOptions;Lkotlin/jvm/functions/Function2;Lkotlinx/coroutines/Job;)V
-	public synthetic fun <init> (Lnidomiro/kdataloader/TimedAutoDispatcherDataLoaderOptions;Lkotlin/jvm/functions/Function2;Lkotlinx/coroutines/Job;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun cancel (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun clear (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun clearAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public synthetic fun getCoroutineContext ()Lkotlin/coroutines/CoroutineContext;
-	public fun getCoroutineContext ()Lkotlinx/coroutines/CompletableJob;
-	public fun loadAsync (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun loadManyAsync ([Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun prime (Ljava/lang/Object;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun prime (Ljava/lang/Object;Ljava/lang/Throwable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public class nidomiro/kdataloader/factories/DataLoaderFactory {
-	public fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Ljava/util/Map;Lkotlin/jvm/functions/Function3;)V
-	public final fun constructNew (Lkotlinx/coroutines/Job;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun getBatchLoader ()Lkotlin/jvm/functions/Function2;
-	protected final fun getCachePrimes ()Ljava/util/Map;
-	protected final fun getFactoryMethod ()Lkotlin/jvm/functions/Function3;
-	protected final fun getOptionsFactory ()Lkotlin/jvm/functions/Function0;
-}
-
-public final class nidomiro/kdataloader/factories/TimedAutoDispatcherDataLoaderFactory : nidomiro/kdataloader/factories/DataLoaderFactory {
-	public fun <init> (Lkotlin/jvm/functions/Function0;Ljava/util/Map;Lkotlin/jvm/functions/Function2;)V
-}
-
-public final class nidomiro/kdataloader/statistics/DataLoaderStatistics {
-	public fun <init> ()V
-	public fun <init> (JJJJJJJJJ)V
-	public synthetic fun <init> (JJJJJJJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun component4 ()J
-	public final fun component5 ()J
-	public final fun component6 ()J
-	public final fun component7 ()J
-	public final fun component8 ()J
-	public final fun component9 ()J
-	public final fun copy (JJJJJJJJJ)Lnidomiro/kdataloader/statistics/DataLoaderStatistics;
-	public static synthetic fun copy$default (Lnidomiro/kdataloader/statistics/DataLoaderStatistics;JJJJJJJJJILjava/lang/Object;)Lnidomiro/kdataloader/statistics/DataLoaderStatistics;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBatchCallsExecuted ()J
-	public final fun getCacheHitCount ()J
-	public final fun getClearAllMethodCalled ()J
-	public final fun getClearMethodCalled ()J
-	public final fun getDispatchMethodCalled ()J
-	public final fun getLoadAsyncMethodCalled ()J
-	public final fun getLoadManyAsyncMethodCalled ()J
-	public final fun getObjectsRequested ()J
-	public final fun getPrimeMethodCalled ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class nidomiro/kdataloader/statistics/SimpleStatisticsCollector : nidomiro/kdataloader/statistics/StatisticsCollector {
-	public fun <init> ()V
-	public fun createStatisticsSnapshot (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incBatchCallsExecutedAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incCacheHitCountAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incClearAllMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incClearMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incDispatchMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incLoadAsyncMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incLoadManyAsyncMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incObjectsRequestedAsync (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun incPrimeMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class nidomiro/kdataloader/statistics/StatisticsCollector {
-	public abstract fun createStatisticsSnapshot (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incBatchCallsExecutedAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incCacheHitCountAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incClearAllMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incClearMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incDispatchMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incLoadAsyncMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incLoadManyAsyncMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun incObjectsRequestedAsync (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun incObjectsRequestedAsync$default (Lnidomiro/kdataloader/statistics/StatisticsCollector;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun incPrimeMethodCalledAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class nidomiro/kdataloader/statistics/StatisticsCollector$DefaultImpls {
-	public static synthetic fun incObjectsRequestedAsync$default (Lnidomiro/kdataloader/statistics/StatisticsCollector;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
