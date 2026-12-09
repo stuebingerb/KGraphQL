@@ -87,7 +87,9 @@ class DataLoaderPropertyDSL<T, K, R>(
             returnType = explicitReturnType ?: returnType,
             prepare = prepareWrapper!!,
             loader = TimedAutoDispatcherDataLoaderFactory(
-                { TimedAutoDispatcherDataLoaderOptions() },
+                // No upper bound for the wait: a level that takes longer than maxWaitInterval to resolve would be
+                // split into several batches
+                { TimedAutoDispatcherDataLoaderOptions(maxWaitInterval = null) },
                 mapOf(),
                 dataLoader!!,
             )

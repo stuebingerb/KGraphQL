@@ -22,9 +22,11 @@ import de.stuebingerb.kgraphql.schema.structure.InputValue
 import de.stuebingerb.kgraphql.schema.structure.Type
 import de.stuebingerb.kgraphql.typeByPrimitiveArrayClass
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.job
+import kotlinx.coroutines.plus
 import nidomiro.kdataloader.DataLoader
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KProperty1
@@ -38,27 +40,31 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
         val loaders: Map<Field.DataLoader<*, *, *>, DataLoader<Any?, *>>
     )
 
-    private suspend fun ExecutionPlan.constructLoaders(): Map<Field.DataLoader<*, *, *>, DataLoader<Any?, *>> =
-        coroutineScope {
-            val loaders = mutableMapOf<Field.DataLoader<*, *, *>, DataLoader<Any?, *>>()
+    private suspend fun ExecutionPlan.constructLoaders(
+        scope: CoroutineScope
+    ): Map<Field.DataLoader<*, *, *>, DataLoader<Any?, *>> {
+        val loaders = mutableMapOf<Field.DataLoader<*, *, *>, DataLoader<Any?, *>>()
 
-            suspend fun Collection<Execution>.inspect() {
-                forEach { execution ->
-                    when (execution) {
-                        is Execution.Fragment -> execution.elements.inspect()
-                        is Execution.Node -> {
-                            execution.children.inspect()
-                            if (execution.field is Field.DataLoader<*, *, *>) {
-                                loaders[execution.field] =
-                                    execution.field.loader.constructNew(this@coroutineScope.coroutineContext.job) as DataLoader<Any?, *>
+        suspend fun Collection<Execution>.inspect() {
+            forEach { execution ->
+                when (execution) {
+                    is Execution.Fragment -> execution.elements.inspect()
+                    is Execution.Node -> {
+                        execution.children.inspect()
+                        if (execution.field is Field.DataLoader<*, *, *>) {
+                            // The same field can occur on several levels (e.g. nested in itself); one loader serves
+                            // all of them, so their loads share batches and the cache
+                            loaders.getOrPut(execution.field) {
+                                execution.field.loader.constructNew(scope) as DataLoader<Any?, *>
                             }
                         }
                     }
                 }
             }
-            operations.inspect()
-            loaders
         }
+        operations.inspect()
+        return loaders
+    }
 
     private val argumentsHandler = schema.configuration.argumentTransformer
 
@@ -74,26 +80,37 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
         }
     }
 
-    override suspend fun suspendExecute(plan: ExecutionPlan, variables: VariablesJson, context: Context): String {
-        val root = jsonNodeFactory.objectNode()
-        val ctx = ExecutionContext(
-            Variables(variables, plan.declaredVariables),
-            context,
-            plan.constructLoaders()
-        )
+    override suspend fun suspendExecute(plan: ExecutionPlan, variables: VariablesJson, context: Context): String =
+        coroutineScope {
+            // The loaders run in this request's scope on the configured dispatcher, in their own child job.
+            // Cancelling that job when the request is done stops them without dispatching the loads still queued:
+            // nobody awaits those anymore. TimedDataLoader.cancel() would run their batch loaders first, so a failed
+            // request would wait for batches it does not need.
+            val loadersJob = Job(coroutineContext[Job])
+            val loaders = plan.constructLoaders(this + dispatcher + loadersJob)
+            try {
+                val root = jsonNodeFactory.objectNode()
+                val ctx = ExecutionContext(
+                    Variables(variables, plan.declaredVariables),
+                    context,
+                    loaders
+                )
 
-        val data = executePlan(ctx, plan)
+                val data = executePlan(ctx, plan)
 
-        // https://spec.graphql.org/September2025/#note-19ca4
-        // "When "errors" is present in an execution result, it may be helpful for it to appear first when serialized to make it more apparent that errors are present."
-        // So let's put errors first
-        if (context.errors.isNotEmpty()) {
-            root.set<ArrayNode>("errors", context.errors.toJsonNode(schema.configuration.objectMapper))
+                // https://spec.graphql.org/September2025/#note-19ca4
+                // "When "errors" is present in an execution result, it may be helpful for it to appear first when serialized to make it more apparent that errors are present."
+                // So let's put errors first
+                if (context.errors.isNotEmpty()) {
+                    root.set<ArrayNode>("errors", context.errors.toJsonNode(schema.configuration.objectMapper))
+                }
+                root.set<ObjectNode>("data", data)
+
+                objectWriter.writeValueAsString(root)
+            } finally {
+                loadersJob.cancel()
+            }
         }
-        root.set<ObjectNode>("data", data)
-
-        return objectWriter.writeValueAsString(root)
-    }
 
     private suspend fun executePlan(ctx: ExecutionContext, plan: ExecutionPlan): JsonNode = try {
         suspend fun executeOperation(operation: Execution) =

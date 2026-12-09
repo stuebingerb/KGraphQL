@@ -9,7 +9,7 @@ import de.stuebingerb.kgraphql.schema.model.BaseOperationDef
 import de.stuebingerb.kgraphql.schema.model.FunctionWrapper
 import de.stuebingerb.kgraphql.schema.model.PropertyDef
 import de.stuebingerb.kgraphql.schema.model.Transformation
-import nidomiro.kdataloader.factories.DataLoaderFactory
+import nidomiro.kdataloader.factories.TimedAutoDispatcherDataLoaderFactory
 import kotlin.reflect.full.findAnnotation
 
 @Suppress("UNCHECKED_CAST")
@@ -48,7 +48,7 @@ sealed class Field : __Field {
 
     class DataLoader<T, K, R>(
         val kql: PropertyDef.DataLoadedFunction<T, K, R>,
-        val loader: DataLoaderFactory<K, R>,
+        val loader: TimedAutoDispatcherDataLoaderFactory<K, R>,
         override val returnType: Type,
         override val arguments: List<InputValue<*>>
     ) : Field() {
