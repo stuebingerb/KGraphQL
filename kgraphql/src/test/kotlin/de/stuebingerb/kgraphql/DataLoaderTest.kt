@@ -6,19 +6,25 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import nidomiro.kdataloader.ExecutionResult
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class DataLoaderTest {
 
@@ -765,6 +771,46 @@ class DataLoaderTest {
 
         result shouldBe """
             {"data":{"root":[{"items":{"author":{"name":"name-a1"}}},{"items":{"topic":"GraphQL"}}]}}
+        """.trimIndent()
+    }
+
+    @Test
+    fun `failing requests should not run the batches still queued`() = runTest {
+        val ownerQueued = CompletableDeferred<Unit>()
+        val schema = KGraphQL.schema {
+            configure {
+                // Virtual time: the loader's 100 ms wait cannot elapse while the failed request cleans up, however
+                // slow a cold JVM is
+                coroutineDispatcher = StandardTestDispatcher(testScheduler)
+            }
+            type<BookShelf> {
+                dataProperty<String, Author>("owner") {
+                    prepare { shelf ->
+                        ownerQueued.complete(Unit)
+                        shelf.id
+                    }
+                    // Never completes: the failed request must not wait for a batch nobody needs anymore
+                    loader { awaitCancellation() }
+                }
+            }
+            query("shelf") {
+                resolver { -> BookShelf("1") }
+            }
+            query("failing") {
+                resolver<String> { ->
+                    // Fail after the owner is queued, but well before the loader dispatches it (100 ms after the
+                    // last load)
+                    ownerQueued.await()
+                    delay(10.milliseconds)
+                    error("Sibling failed")
+                }
+            }
+        }
+
+        val result = withTimeout(5.seconds) { schema.execute("{ shelf { owner { name } } failing }") }
+
+        result shouldBe """
+            {"errors":[{"message":"Sibling failed","locations":[{"line":1,"column":28}],"path":["failing"],"extensions":{"type":"INTERNAL_SERVER_ERROR"}}],"data":null}
         """.trimIndent()
     }
 }

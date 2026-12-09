@@ -24,10 +24,10 @@ import de.stuebingerb.kgraphql.typeByPrimitiveArrayClass
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.plus
 import nidomiro.kdataloader.DataLoader
-import nidomiro.kdataloader.TimedDataLoader
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KProperty1
 
@@ -42,8 +42,8 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
 
     private suspend fun ExecutionPlan.constructLoaders(
         scope: CoroutineScope
-    ): Map<Field.DataLoader<*, *, *>, TimedDataLoader<Any?, *>> {
-        val loaders = mutableMapOf<Field.DataLoader<*, *, *>, TimedDataLoader<Any?, *>>()
+    ): Map<Field.DataLoader<*, *, *>, DataLoader<Any?, *>> {
+        val loaders = mutableMapOf<Field.DataLoader<*, *, *>, DataLoader<Any?, *>>()
 
         suspend fun Collection<Execution>.inspect() {
             forEach { execution ->
@@ -53,9 +53,9 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
                         execution.children.inspect()
                         if (execution.field is Field.DataLoader<*, *, *>) {
                             // The same field can occur on several levels (e.g. nested in itself); one loader serves
-                            // all of them, and every loader constructed here must be cancelled
+                            // all of them, so their loads share batches and the cache
                             loaders.getOrPut(execution.field) {
-                                execution.field.loader.constructNew(scope) as TimedDataLoader<Any?, *>
+                                execution.field.loader.constructNew(scope) as DataLoader<Any?, *>
                             }
                         }
                     }
@@ -82,9 +82,12 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
 
     override suspend fun suspendExecute(plan: ExecutionPlan, variables: VariablesJson, context: Context): String =
         coroutineScope {
-            // The loaders run in this request's scope on the configured dispatcher. coroutineScope only returns once
-            // they are done, so they are cancelled when the request is done.
-            val loaders = plan.constructLoaders(this + dispatcher)
+            // The loaders run in this request's scope on the configured dispatcher, in their own child job.
+            // Cancelling that job when the request is done stops them without dispatching the loads still queued:
+            // nobody awaits those anymore. TimedDataLoader.cancel() would run their batch loaders first, so a failed
+            // request would wait for batches it does not need.
+            val loadersJob = Job(coroutineContext[Job])
+            val loaders = plan.constructLoaders(this + dispatcher + loadersJob)
             try {
                 val root = jsonNodeFactory.objectNode()
                 val ctx = ExecutionContext(
@@ -105,7 +108,7 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
 
                 objectWriter.writeValueAsString(root)
             } finally {
-                loaders.values.forEach { it.cancel() }
+                loadersJob.cancel()
             }
         }
 
