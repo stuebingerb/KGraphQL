@@ -2,8 +2,10 @@ package de.stuebingerb.kgraphql.schema.structure
 
 import de.stuebingerb.kgraphql.ValidationException
 import de.stuebingerb.kgraphql.schema.SchemaException
+import de.stuebingerb.kgraphql.schema.directive.Directive
 import de.stuebingerb.kgraphql.schema.introspection.TypeKind
 import de.stuebingerb.kgraphql.schema.introspection.__Type
+import de.stuebingerb.kgraphql.schema.model.ast.DirectiveNode
 import de.stuebingerb.kgraphql.schema.model.ast.SelectionNode.FieldNode
 import de.stuebingerb.kgraphql.schema.model.ast.ValueNode
 import kotlin.reflect.KClass
@@ -12,31 +14,44 @@ import kotlin.reflect.full.isSubclassOf
 private val namePattern = Regex("[_a-zA-Z][_a-zA-Z0-9]*")
 
 internal fun Field.validateArguments(requestNode: FieldNode, parentTypeName: String?) {
-    val selectionArgs = requestNode.arguments
-    if (!(args.isNotEmpty() || selectionArgs?.isNotEmpty() != true)) {
+    val selectionArgsByName = requestNode.arguments.orEmpty().groupBy { it.name.value }
+    if (args.isEmpty() && selectionArgsByName.isNotEmpty()) {
         throw ValidationException(
-            message = "Property '$name' on type '$parentTypeName' has no arguments, found: ${selectionArgs.map { it.name.value }}",
+            message = "Property '$name' on type '$parentTypeName' has no arguments, found: ${selectionArgsByName.keys}",
+            node = requestNode
+        )
+    }
+    selectionArgsByName.entries.firstOrNull { it.value.size > 1 }?.let { entry ->
+        throw ValidationException(
+            message = "Argument '${entry.key}' must be unique on field '$name'",
             node = requestNode
         )
     }
 
     val parameterNames = args.mapTo(HashSet()) { it.name }
-    val invalidArguments = selectionArgs?.filter { it.name.value !in parameterNames }
+    val invalidArguments = selectionArgsByName.keys.filter { it !in parameterNames }
 
-    if (!invalidArguments.isNullOrEmpty()) {
+    if (invalidArguments.isNotEmpty()) {
         throw ValidationException(
-            message = "'$name' does support arguments: $parameterNames, found: ${selectionArgs.map { it.name.value }}",
+            message = "'$name' does support arguments: $parameterNames, found: ${selectionArgsByName.keys}",
             node = requestNode
         )
     }
 
     args.forEach { arg ->
-        val value = selectionArgs?.firstOrNull { arg.name == it.name.value }
-        if (value == null && arg.type.kind == TypeKind.NON_NULL && arg.defaultValue == null) {
-            throw ValidationException(
-                message = "Missing value for non-nullable argument '${arg.name}' on the field '$name'",
-                node = requestNode
-            )
+        val value = selectionArgsByName[arg.name]?.single()
+        if (arg.type.kind == TypeKind.NON_NULL) {
+            if (value == null && arg.defaultValue == null) {
+                throw ValidationException(
+                    message = "Missing value for non-nullable argument '${arg.name}' on field '$name'",
+                    node = requestNode
+                )
+            } else if (value?.value is ValueNode.NullValueNode) {
+                throw ValidationException(
+                    message = "Value for non-nullable argument '${arg.name}' on field '$name' must not be null",
+                    node = requestNode
+                )
+            }
         }
         value?.value?.validate(arg.type.unwrapped())
     }
@@ -109,4 +124,40 @@ internal fun assertValidInputObjectType(kClass: KClass<*>) = when {
     kClass.java.isInterface && !kClass.isSealed -> throw SchemaException("Interface '${kClass.simpleName}' is not allowed as input type")
     kClass.isAbstract -> throw SchemaException("Abstract class '${kClass.simpleName}' is not allowed as input type")
     else -> Unit
+}
+
+internal fun Directive.validateArguments(invocation: DirectiveNode) {
+    val invocationArgsByName = invocation.arguments.orEmpty().groupBy { it.name.value }
+    invocationArgsByName.entries.firstOrNull { it.value.size > 1 }?.let { entry ->
+        throw ValidationException(
+            message = "Argument '${entry.key}' must be unique on directive '$name'",
+            node = invocation
+        )
+    }
+    val directiveArgNames = args.mapTo(HashSet()) { it.name }
+    val invalidArguments = invocationArgsByName.keys.filter { it !in directiveArgNames }
+    if (invalidArguments.isNotEmpty()) {
+        throw ValidationException(
+            message = "Directive '$name' does support arguments: $directiveArgNames, found: ${invocationArgsByName.keys}",
+            node = invocation
+        )
+    }
+
+    args.forEach { arg ->
+        val value = invocationArgsByName[arg.name]?.single()
+        if (arg.type.kind == TypeKind.NON_NULL) {
+            if (value == null && arg.defaultValue == null) {
+                throw ValidationException(
+                    message = "Missing value for non-nullable argument '${arg.name}' on directive '$name'",
+                    node = invocation
+                )
+            } else if (value?.value is ValueNode.NullValueNode) {
+                throw ValidationException(
+                    message = "Value for non-nullable argument '${arg.name}' on directive '$name' must not be null",
+                    node = invocation
+                )
+            }
+        }
+        value?.value?.validate(arg.type.unwrapped())
+    }
 }

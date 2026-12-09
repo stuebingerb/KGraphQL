@@ -57,9 +57,12 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
             return Execution.Fragment(node, TypeCondition(conditionType), elements, node.directives?.lookup(this), null)
         }
 
-        fun findDirective(invocation: DirectiveNode): Directive =
-            directivesByName[invocation.name.value.removePrefix("@")]
+        fun findDirective(invocation: DirectiveNode): Directive {
+            val directive = directivesByName[invocation.name.value.removePrefix("@")]
                 ?: throw ValidationException("Directive '${invocation.name.value}' does not exist", invocation)
+            directive.validateArguments(invocation)
+            return directive
+        }
 
         fun usedFragments(): Set<String> = fragmentElements.keys
     }
@@ -322,6 +325,8 @@ internal class RequestInterpreter(private val schemaModel: SchemaModel) {
                 }
             }
         }
+
+        field.validateArguments(node, name)
 
         val nodeArgs = node.arguments?.toArguments()
         val usedVariableNames = nodeArgs.orEmpty().values

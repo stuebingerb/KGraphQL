@@ -279,7 +279,7 @@ class FieldValidationTest {
         }
 
         // Counter Example 131 - https://spec.graphql.org/September2026/#example-00fbf
-        expectRequestError<ValidationException>("Missing value for non-nullable argument 'dogCommand' on the field 'doesKnowCommand'") {
+        expectRequestError<ValidationException>("Missing value for non-nullable argument 'dogCommand' on field 'doesKnowCommand'") {
             testedSchema.executeBlocking(
                 """
                 {

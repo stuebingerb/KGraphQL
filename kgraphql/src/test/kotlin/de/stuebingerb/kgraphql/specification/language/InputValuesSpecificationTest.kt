@@ -49,11 +49,19 @@ class InputValuesSpecificationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["null", "42.0", "\"foo\"", "bar", "[1, 2]"])
+    @ValueSource(strings = ["42.0", "\"foo\"", "bar", "[1, 2]"])
     @Specification("2.9.1 Int Value")
     fun `Invalid Int input value`(value: String) {
         expectExecutionError<InvalidInputValueException>("Cannot coerce '$value' to Int") {
             schema.executeBlocking("{ Int(value: $value) }")
+        }
+    }
+
+    @Test
+    @Specification("2.9.1 Int Value")
+    fun `Invalid Int input value - null`() {
+        expectRequestError<ValidationException>("Value for non-nullable argument 'value' on field 'Int' must not be null") {
+            schema.executeBlocking("{ Int(value: null) }")
         }
     }
 
@@ -105,11 +113,19 @@ class InputValuesSpecificationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["null", "42", "\"foo\"", "[\"foo\", \"bar\"]"])
+    @ValueSource(strings = ["42", "\"foo\"", "[\"foo\", \"bar\"]"])
     @Specification("2.9.3 Boolean Value")
     fun `Invalid Boolean input value`(value: String) {
         expectExecutionError<InvalidInputValueException>("Cannot coerce '$value' to Boolean") {
             schema.executeBlocking("{ Boolean(value: $value) }")
+        }
+    }
+
+    @Test
+    @Specification("2.9.3 Boolean Value")
+    fun `Invalid Boolean input value - null`() {
+        expectRequestError<ValidationException>("Value for non-nullable argument 'value' on field 'Boolean' must not be null") {
+            schema.executeBlocking("{ Boolean(value: null) }")
         }
     }
 
@@ -132,11 +148,19 @@ class InputValuesSpecificationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["null", "true", "42", "[\"foo\", \"bar\"]"])
+    @ValueSource(strings = ["true", "42", "[\"foo\", \"bar\"]"])
     @Specification("2.9.4 String Value")
     fun `Invalid String input value`(value: String) {
         expectExecutionError<InvalidInputValueException>("Cannot coerce '$value' to String") {
             schema.executeBlocking("{ String(value: $value) }")
+        }
+    }
+
+    @Test
+    @Specification("2.9.4 String Value")
+    fun `Invalid String input value - null`() {
+        expectRequestError<ValidationException>("Value for non-nullable argument 'value' on field 'String' must not be null") {
+            schema.executeBlocking("{ String(value: null) }")
         }
     }
 
@@ -171,11 +195,19 @@ class InputValuesSpecificationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["null", "true", "\"foo\""])
+    @ValueSource(strings = ["true", "\"foo\""])
     @Specification("2.9.7 List Value")
     fun `Invalid List input value`(value: String) {
         expectExecutionError<InvalidInputValueException>("Cannot coerce '$value' to Int") {
             schema.executeBlocking("{ List(value: $value) }")
+        }
+    }
+
+    @Test
+    @Specification("2.9.7 List Value")
+    fun `Invalid List input value - null`() {
+        expectRequestError<ValidationException>("Value for non-nullable argument 'value' on field 'List' must not be null") {
+            schema.executeBlocking("{ List(value: null) }")
         }
     }
 
@@ -189,7 +221,7 @@ class InputValuesSpecificationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["null", "true", "42"])
+    @ValueSource(strings = ["true", "42"])
     @Specification("2.9.8 Object Value")
     fun `Invalid Literal object input value`(value: String) {
         expectExecutionError<InvalidInputValueException>("Cannot coerce '$value' to String") {
@@ -200,7 +232,7 @@ class InputValuesSpecificationTest {
     @Test
     @Specification("2.9.8 Object Value")
     fun `Invalid Literal object input value - null`() {
-        expectExecutionError<InvalidInputValueException>("Cannot coerce 'null' to FakeData") {
+        expectRequestError<ValidationException>("Value for non-nullable argument 'value' on field 'Object' must not be null") {
             schema.executeBlocking("{ Object(value: null) }")
         }
     }

@@ -2,9 +2,11 @@ package de.stuebingerb.kgraphql.specification.language
 
 import de.stuebingerb.kgraphql.InvalidInputValueException
 import de.stuebingerb.kgraphql.Specification
+import de.stuebingerb.kgraphql.ValidationException
 import de.stuebingerb.kgraphql.defaultSchema
 import de.stuebingerb.kgraphql.deserialize
 import de.stuebingerb.kgraphql.expectExecutionError
+import de.stuebingerb.kgraphql.expectRequestError
 import de.stuebingerb.kgraphql.extract
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -86,7 +88,7 @@ class ListInputCoercionTest {
 
     @Test
     fun `null should not be valid for a required list of Int`() {
-        expectExecutionError<InvalidInputValueException>("Cannot coerce 'null' to Int") {
+        expectRequestError<ValidationException>("Value for non-nullable argument 'value' on field 'RequiredList' must not be null") {
             schema.executeBlocking("{ RequiredList(value: null) }")
         }
     }
@@ -173,7 +175,7 @@ class ListInputCoercionTest {
 
     @Test
     fun `null should not be valid for a required set of Int`() {
-        expectExecutionError<InvalidInputValueException>("Cannot coerce 'null' to Int") {
+        expectRequestError<ValidationException>("Value for non-nullable argument 'value' on field 'RequiredSet' must not be null") {
             schema.executeBlocking("{ RequiredSet(value: null) }")
         }
     }

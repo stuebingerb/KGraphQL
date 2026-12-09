@@ -65,6 +65,7 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
                 TypeKind.NON_NULL -> {} // NOOP
             }
         }
+
         // Replace any custom root operation type names with KGraphQL's default names, because there can only be one
         // queryType/mutationType/subscriptionType for a schema.
         val queryTypeName = schema.queryType.name
@@ -140,9 +141,10 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
                 hasReceiver = false
             )
         )
+        val handledField = handleRemoteField(field)
         return Field.RemoteOperation(
             kql = kql,
-            field = handleRemoteField(field),
+            field = handledField,
             remoteUrl = url,
             remoteQuery = queryName,
             arguments = listOf(
@@ -155,13 +157,13 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
                     Type._Context()
                 )
             ),
-            args = field.args
+            args = handledField.args
         )
     }
 
     private fun handleRemoteScalar(type: __Type): Type {
         val typeName = checkNotNull(type.name) {
-            "Cannot handle remote type $type without name"
+            "Cannot handle remote scalar type '$type' without name"
         }
         val typeProxy = TypeProxy(Type.RemoteScalar(typeName, type.description, type.specifiedByURL))
         remoteQueryTypeProxies[typeName] = typeProxy
@@ -184,10 +186,10 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
 
     private fun handleRemoteInterface(type: __Type): Type.RemoteInterface {
         val typeName = checkNotNull(type.name) {
-            "Cannot handle remote type $type without name"
+            "Cannot handle remote interface type '$type' without name"
         }
         // Lookup the actual type because the one we received may not have possibleTypes set
-        val type = currentTypesByName[type.name] ?: type
+        val type = currentTypesByName[typeName] ?: type
         val fields = type.fields.orEmpty().map {
             handleRemoteField(it)
         }
@@ -211,7 +213,7 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
         description = field.description,
         isDeprecated = field.isDeprecated,
         deprecationReason = field.deprecationReason,
-        args = field.args,
+        args = field.args.map { handleRemoteInputValue(it) },
         returnType = handleRemoteType(field.type),
         // TODO: only remote operations actually support fields from parent
         argsFromParent = (field as? Field.Delegated)?.argsFromParent.orEmpty()
@@ -229,7 +231,7 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
 
     private fun handleRemoteObjectType(type: __Type): TypeProxy {
         val typeName = checkNotNull(type.name) {
-            "Cannot handle remote type $type without name"
+            "Cannot handle remote object type '$type' without name"
         }
         val fields = type.fields.orEmpty().map {
             handleRemoteField(it)
@@ -247,7 +249,7 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
 
     private fun handleRemoteEnumType(type: __Type): Type {
         val typeName = checkNotNull(type.name) {
-            "Cannot handle remote type $type without name"
+            "Cannot handle remote enum type '$type' without name"
         }
 
         val enumType = Type.RemoteEnum(typeName, type.description, type.enumValues.orEmpty())
@@ -258,10 +260,10 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
 
     private fun handleRemoteUnionType(type: __Type): Type.Union {
         val typeName = checkNotNull(type.name) {
-            "Cannot handle remote type $type without name"
+            "Cannot handle remote union type '$type' without name"
         }
         // Lookup the actual type because the one we received may not have possibleTypes set
-        val type = currentTypesByName[type.name] ?: type
+        val type = currentTypesByName[typeName] ?: type
         val possibleTypes = checkNotNull(type.possibleTypes) {
             "Cannot handle remote union '$typeName' without possibleTypes"
         }.map {
@@ -277,9 +279,14 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
 
     private fun handleRemoteInputType(type: __Type): Type {
         val typeName = checkNotNull(type.name) {
-            "Cannot handle remote type $type without name"
+            "Cannot handle remote input type '$type' without name"
         }
-        val objectType = Type.RemoteInputObject(typeName, type.description, type.inputFields.orEmpty(), type.isOneOf ?: false)
+        // Lookup the actual type because the one we received may not have inputFields set
+        val type = currentTypesByName[typeName] ?: type
+        val inputFields = checkNotNull(type.inputFields) {
+            "Cannot handle remote input type '$typeName' without inputFields"
+        }
+        val objectType = Type.RemoteInputObject(typeName, type.description, inputFields, type.isOneOf ?: false)
         val typeProxy = TypeProxy(objectType)
         remoteInputTypeProxies[typeName] = typeProxy
         return objectType
