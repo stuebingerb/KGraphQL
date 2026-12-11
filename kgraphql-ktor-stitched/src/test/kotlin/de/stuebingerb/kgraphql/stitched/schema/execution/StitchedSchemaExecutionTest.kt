@@ -1518,6 +1518,21 @@ class StitchedSchemaExecutionTest {
         }.bodyAsText() shouldBe """
             {"data":{"objectMutation":{"foo1":"complexMutationFoo-processed"}}}
         """.trimIndent()
+
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    mutation {
+                      objectMutation(input: { foo1:"complexMutationFoo", invalid:"invalid" }) { foo1 }
+                    }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+            {"errors":[{"message":"Property 'invalid' on 'Remote1Input' does not exist","locations":[{"line":2,"column":25}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
+        """.trimIndent()
     }
 
     @Test
@@ -2953,6 +2968,22 @@ class StitchedSchemaExecutionTest {
             )
         }.bodyAsText() shouldBe """
             {"data":{"remote1":{"foo1":"remote1.foo1","stitchedRemote2":{"foo2":"remote1.foo1","bar2":43}}}}
+        """.trimIndent()
+
+        // Duplicate arguments should fail before execution
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    {
+                      remote1 { foo1 stitchedRemote2(barValue: 43, barValue: 44) { foo2 bar2 } }
+                    }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+            {"errors":[{"message":"Argument 'barValue' must be unique on field 'stitchedRemote2'","locations":[{"line":2,"column":18}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
         """.trimIndent()
     }
 

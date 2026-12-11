@@ -65,7 +65,7 @@ class NonNullSpecificationTest {
                 resolver { input: String -> input }
             }
         }
-        expectRequestError<ValidationException>("Missing value for non-nullable argument 'input' on the field 'nonNull'") {
+        expectRequestError<ValidationException>("Missing value for non-nullable argument 'input' on field 'nonNull'") {
             schema.executeBlocking("{nonNull}")
         }
     }
