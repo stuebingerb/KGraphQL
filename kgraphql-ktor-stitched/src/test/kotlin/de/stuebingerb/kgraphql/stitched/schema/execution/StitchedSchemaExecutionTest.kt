@@ -7,6 +7,7 @@ import de.stuebingerb.kgraphql.GraphQL
 import de.stuebingerb.kgraphql.GraphqlRequest
 import de.stuebingerb.kgraphql.schema.dsl.SchemaBuilder
 import de.stuebingerb.kgraphql.schema.execution.Execution
+import de.stuebingerb.kgraphql.schema.scalar.ID
 import de.stuebingerb.kgraphql.stitched.StitchedGraphQL
 import de.stuebingerb.kgraphql.stitched.getRemoteSchema
 import de.stuebingerb.kgraphql.stitched.schema.structure.StitchedSchemaTest.Face
@@ -1335,6 +1336,9 @@ class StitchedSchemaExecutionTest {
         """.trimIndent()
     }
 
+    data class Address(val street: String, val city: String)
+    data class User(val id: ID, val addresses: List<Address>)
+
     @Test
     fun `stitched schema with complex remote mutations should work as expected`() = testApplication {
         fun SchemaBuilder.remoteSchemaWithComplexMutations() = run {
@@ -1369,6 +1373,9 @@ class StitchedSchemaExecutionTest {
             mutation("enumListMutation") {
                 resolver { enums: List<RemoteEnum> -> enums.map { Remote1(it.name) } }
             }
+            mutation("saveUser") {
+                resolver { user: User -> user }
+            }
         }
 
         data class Local(val foo1: String)
@@ -1402,10 +1409,15 @@ class StitchedSchemaExecutionTest {
 
         val sdl = client.get("local?schema").bodyAsText()
         sdl shouldBe """
+            type Address {
+              city: String!
+              street: String!
+            }
+            
             type Local {
               foo1: String!
             }
-
+            
             type Mutation {
               booleanMutation(check: Boolean!): Remote1!
               defaultIntMutation(number: Int! = 42): Remote1!
@@ -1415,9 +1427,10 @@ class StitchedSchemaExecutionTest {
               localMutation(number: Int): Local
               objectMutation(input: Remote1Input!): Remote1!
               optionalIntMutation(number: Int): Remote1
+              saveUser(user: UserInput!): User!
               stringMutation(string: String!): Remote1!
             }
-
+            
             type Query {
               local: String!
               remote1: String!
@@ -1427,13 +1440,28 @@ class StitchedSchemaExecutionTest {
               foo1: String!
             }
 
+            type User {
+              addresses: [Address!]!
+              id: ID!
+            }
+            
             enum RemoteEnum {
               REMOTE1
               REMOTE2
             }
-
+            
+            input AddressInput {
+              city: String!
+              street: String!
+            }
+            
             input Remote1Input {
               foo1: String!
+            }
+
+            input UserInput {
+              addresses: [AddressInput!]!
+              id: ID!
             }
 
         """.trimIndent()
@@ -1532,6 +1560,156 @@ class StitchedSchemaExecutionTest {
             )
         }.bodyAsText() shouldBe """
             {"errors":[{"message":"Property 'invalid' on 'Remote1Input' does not exist","locations":[{"line":2,"column":25}],"extensions":{"type":"GRAPHQL_VALIDATION_FAILED"}}]}
+        """.trimIndent()
+
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    mutation {
+                      saveUser(user: { id:"1", addresses:[{ street:"street1",city:"city1" },{ street:"street2",city:"city2" }] }) { id addresses { street city } }
+                    }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+           {"data":{"saveUser":{"id":"1","addresses":[{"street":"street1","city":"city1"},{"street":"street2","city":"city2"}]}}}
+        """.trimIndent()
+    }
+
+    sealed class SealedRecursiveRemote
+    data class RecursiveRemote1(val foo1: String, val child: SealedRecursiveRemote?, val child2: RecursiveRemote2?) : SealedRecursiveRemote()
+
+    interface RecursiveRemoteInterface {
+        val child: RecursiveRemoteInterface?
+    }
+    data class RecursiveRemote2(val foo2: String, val recursiveUnion: SealedRecursiveRemote) : RecursiveRemoteInterface {
+        override val child: RecursiveRemoteInterface? = null
+    }
+
+    @Test
+    fun `stitched schema with recursive types should work as expected`() = testApplication {
+        fun SchemaBuilder.recursiveRemoteSchema() = run {
+            query("remote1") {
+                resolver { -> "dummy" }
+            }
+            mutation("objectMutation") {
+                resolver { input: RecursiveRemote1 -> input.copy(foo1 = "${input.foo1}-processed") }
+            }
+        }
+
+        data class Local(val foo1: String)
+        install(GraphQL.FeatureInstance("KGraphql - Remote")) {
+            endpoint = "remote"
+            schema {
+                recursiveRemoteSchema()
+            }
+        }
+        install(StitchedGraphQL.FeatureInstance("KGraphql - Local")) {
+            endpoint = "local"
+            stitchedSchema {
+                configure {
+                    remoteExecutor = TestRemoteRequestExecutor(client, objectMapper)
+                }
+                localSchema {
+                    query("local") {
+                        resolver { -> "local" }
+                    }
+                    mutation("localMutation") {
+                        resolver { number: Int? -> number?.let { Local(number.toString()) } }
+                    }
+                }
+                remoteSchema("remote") {
+                    getRemoteSchema {
+                        recursiveRemoteSchema()
+                    }
+                }
+            }
+        }
+
+        val sdl = client.get("local?schema").bodyAsText()
+        sdl shouldBe """
+            type Local {
+              foo1: String!
+            }
+            
+            type Mutation {
+              localMutation(number: Int): Local
+              objectMutation(input: RecursiveRemote1Input!): RecursiveRemote1!
+            }
+            
+            type Query {
+              local: String!
+              remote1: String!
+            }
+            
+            type RecursiveRemote1 {
+              child: SealedRecursiveRemote
+              child2: RecursiveRemote2
+              foo1: String!
+            }
+            
+            type RecursiveRemote2 implements RecursiveRemoteInterface {
+              child: RecursiveRemoteInterface
+              foo2: String!
+              recursiveUnion: SealedRecursiveRemote!
+            }
+            
+            interface RecursiveRemoteInterface {
+              child: RecursiveRemoteInterface
+            }
+            
+            union SealedRecursiveRemote = RecursiveRemote1
+            
+            input RecursiveRemote1Input {
+              child: SealedRecursiveRemoteInput
+              child2: RecursiveRemote2Input
+              foo1: String!
+            }
+            
+            input RecursiveRemote2Input {
+              foo2: String!
+              recursiveUnion: SealedRecursiveRemoteInput!
+            }
+            
+            input SealedRecursiveRemoteInput {
+              recursiveremote1: RecursiveRemote1Input
+            }
+
+        """.trimIndent()
+
+        client.post("local") {
+            header(HttpHeaders.ContentType, ContentType.Application.Json)
+            setBody(
+                graphqlRequest(
+                    """
+                    mutation {
+                      objectMutation(input: {
+                        foo1: "complexMutationFoo"
+                        child: { recursiveremote1: { foo1: "child1" child: { recursiveremote1: { foo1: "child2" child: null } } } }
+                      }) {
+                        foo1
+                        child {
+                          ...FooFragment
+                          ... on RecursiveRemote1 {
+                            child {
+                              ...FooFragment
+                            }
+                          }
+                        }
+                      }
+                    }
+                    
+                    fragment FooFragment on RecursiveRemote1 {
+                      __typename 
+                      foo1
+                    }
+                    """.trimIndent()
+                )
+            )
+        }.bodyAsText() shouldBe """
+           {"data":{"objectMutation":{"foo1":"complexMutationFoo-processed","child":{"__typename":"RecursiveRemote1","foo1":"child1","child":{"__typename":"RecursiveRemote1","foo1":"child2"}}}}}
         """.trimIndent()
     }
 

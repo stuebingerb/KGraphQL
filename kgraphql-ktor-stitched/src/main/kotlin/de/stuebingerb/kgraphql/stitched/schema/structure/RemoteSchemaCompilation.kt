@@ -190,6 +190,11 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
         }
         // Lookup the actual type because the one we received may not have possibleTypes set
         val type = currentTypesByName[typeName] ?: type
+
+        val typeProxy =
+            TypeProxy(Type.RemoteInterface(typeName, type.description, emptyList(), emptyList(), emptyList()))
+        remoteQueryTypeProxies[typeName] = typeProxy
+
         val fields = type.fields.orEmpty().map {
             handleRemoteField(it)
         }
@@ -202,9 +207,9 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
             handleRemoteType(it)
         }
 
-        val objectType = Type.RemoteInterface(typeName, type.description, fields + typenameField(), possibleTypes, interfaces)
-        val typeProxy = TypeProxy(objectType)
-        remoteQueryTypeProxies[typeName] = typeProxy
+        val objectType =
+            Type.RemoteInterface(typeName, type.description, fields + typenameField(), possibleTypes, interfaces)
+        typeProxy.proxied = objectType
         return objectType
     }
 
@@ -233,17 +238,22 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
         val typeName = checkNotNull(type.name) {
             "Cannot handle remote object type '$type' without name"
         }
-        val fields = type.fields.orEmpty().map {
+        remoteQueryTypeProxies[typeName]?.let { return it }
+
+        val fullType = currentTypesByName[typeName] ?: type
+
+        val typeProxy = TypeProxy(Type.RemoteObject(typeName, fullType.description, emptyList(), emptyList()))
+        remoteQueryTypeProxies[typeName] = typeProxy
+
+        val fields = fullType.fields.orEmpty().map {
             handleRemoteField(it)
         }
-        val interfaces = type.interfaces?.map {
+        val interfaces = fullType.interfaces?.map {
             handleRemoteType(it)
         }
 
-        val objectType = Type.RemoteObject(typeName, type.description, fields + typenameField(), interfaces)
-        val typeProxy = remoteQueryTypeProxies[typeName] ?: TypeProxy(objectType)
+        val objectType = Type.RemoteObject(typeName, fullType.description, fields + typenameField(), interfaces)
         typeProxy.proxied = objectType
-        remoteQueryTypeProxies[typeName] = typeProxy
         return typeProxy
     }
 
@@ -263,14 +273,14 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
             "Cannot handle remote union type '$type' without name"
         }
         // Lookup the actual type because the one we received may not have possibleTypes set
-        val type = currentTypesByName[typeName] ?: type
-        val possibleTypes = checkNotNull(type.possibleTypes) {
+        val fullType = currentTypesByName[typeName] ?: type
+        val possibleTypes = checkNotNull(fullType.possibleTypes) {
             "Cannot handle remote union '$typeName' without possibleTypes"
         }.map {
             handleRemoteType(it)
         }
 
-        val objectDef = TypeDef.Union(typeName, emptySet(), type.description)
+        val objectDef = TypeDef.Union(typeName, emptySet(), fullType.description)
         val objectType = Type.Union(objectDef, typenameField(), possibleTypes)
         val typeProxy = TypeProxy(objectType)
         remoteQueryTypeProxies[typeName] = typeProxy
@@ -281,14 +291,25 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
         val typeName = checkNotNull(type.name) {
             "Cannot handle remote input type '$type' without name"
         }
+        // Return the in-progress proxy if this type is encountered recursively.
+        remoteInputTypeProxies[typeName]?.let { return it }
+
         // Lookup the actual type because the one we received may not have inputFields set
-        val type = currentTypesByName[typeName] ?: type
-        val inputFields = checkNotNull(type.inputFields) {
+        val fullType = currentTypesByName[typeName] ?: type
+
+        val inputFields = checkNotNull(fullType.inputFields) {
             "Cannot handle remote input type '$typeName' without inputFields"
         }
-        val objectType = Type.RemoteInputObject(typeName, type.description, inputFields, type.isOneOf ?: false)
-        val typeProxy = TypeProxy(objectType)
+
+        // Inset a dummy proxy to avoid infinite recursion when the type contains itself as a field
+        val typeProxy =
+            TypeProxy(Type.RemoteInputObject(typeName, fullType.description, emptyList(), fullType.isOneOf ?: false))
         remoteInputTypeProxies[typeName] = typeProxy
+
+        val objectType = Type.RemoteInputObject(typeName, fullType.description, inputFields.map {
+            handleRemoteInputValue(it)
+        }, fullType.isOneOf ?: false)
+        typeProxy.proxied = objectType
         return objectType
     }
 
