@@ -112,7 +112,9 @@ class InputObjectsSpecificationTest {
     fun `input objects should take fields from primary constructor`() {
         val schema = KGraphQL.schema {
             query("test") {
-                resolver { input: NonDataClass -> input }
+                resolver { input: NonDataClass -> input }.withArgs {
+                    arg { name = "input"; defaultValue = NonDataClass(param1 = "default", param3 = true) }
+                }
             }
         }
 
@@ -134,26 +136,35 @@ class InputObjectsSpecificationTest {
 
         """.trimIndent()
 
-        val response1 = schema.executeBlocking(
+        schema.executeBlocking(
             """
             query {
                 test(input: {param1: "myParam1"}) { param2 param3 }
             }
             """.trimIndent()
-        )
-        response1 shouldBe """
+        ) shouldBe """
             {"data":{"test":{"param2":8,"param3":null}}}
         """.trimIndent()
 
-        val response2 = schema.executeBlocking(
+        schema.executeBlocking(
             """
             query {
                 test(input: {param3: true}) { param2 param3 }
             }
             """.trimIndent()
-        )
-        response2 shouldBe """
+        ) shouldBe """
             {"data":{"test":{"param2":5,"param3":true}}}
+        """.trimIndent()
+
+        // Default value should be applied
+        schema.executeBlocking(
+            """
+            query {
+                test { param2 param3 }
+            }
+            """.trimIndent()
+        ) shouldBe """
+            {"data":{"test":{"param2":7,"param3":true}}}
         """.trimIndent()
     }
 
@@ -862,5 +873,58 @@ class InputObjectsSpecificationTest {
                 }
             }
         }
+    }
+
+    sealed interface NestedDefaultRoot
+    sealed interface NestedDefaultBranch : NestedDefaultRoot
+    data class NestedDefaultLeaf(val value: String) : NestedDefaultBranch
+
+    @Test
+    fun `multiple levels of oneOf nesting should work`() {
+        val schema = KGraphQL.schema {
+            query("nestedDefault") {
+                inputType<NestedDefaultRoot> {
+                    NestedDefaultBranch::class.configure { name = "branch" }
+                }
+                inputType<NestedDefaultBranch> {
+                    NestedDefaultLeaf::class.configure { name = "leaf" }
+                }
+                resolver { value: NestedDefaultRoot -> value.toString() }.withArgs {
+                    arg<NestedDefaultRoot> {
+                        name = "value"
+                        defaultValue = NestedDefaultLeaf("nested")
+                    }
+                }
+            }
+        }
+
+        schema.printSchema() shouldBe """
+            type Query {
+              nestedDefault(value: NestedDefaultRoot! = {branch: {leaf: {value: "nested"}}}): String!
+            }
+            
+            input NestedDefaultBranch @oneOf {
+              leaf: NestedDefaultLeafInput
+            }
+            
+            input NestedDefaultLeafInput {
+              value: String!
+            }
+            
+            input NestedDefaultRoot @oneOf {
+              branch: NestedDefaultBranch
+            }
+
+        """.trimIndent()
+
+        schema.executeBlocking(
+            """
+            query {
+                nestedDefault
+            }
+            """.trimIndent()
+        ) shouldBe """
+            {"data":{"nestedDefault":"NestedDefaultLeaf(value=nested)"}}
+        """.trimIndent()
     }
 }

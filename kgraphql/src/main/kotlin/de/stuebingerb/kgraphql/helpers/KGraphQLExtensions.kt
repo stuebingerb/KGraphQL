@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.IntNode
 import com.fasterxml.jackson.databind.node.LongNode
 import com.fasterxml.jackson.databind.node.NullNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.fasterxml.jackson.databind.node.ShortNode
 import com.fasterxml.jackson.databind.node.TextNode
 import de.stuebingerb.kgraphql.ExecutionError
 import de.stuebingerb.kgraphql.ValidationException
@@ -92,8 +93,9 @@ fun Map<*, *>.toJsonElement(): JsonElement {
  */
 fun JsonNode?.toValueNode(expectedType: __Type): ValueNode = when (this) {
     is BooleanNode -> ValueNode.BooleanValueNode(booleanValue(), null)
-    is IntNode, is LongNode -> ValueNode.NumberValueNode(longValue(), null)
-    is DoubleNode, is FloatNode -> if (doubleValue().isWholeNumber()) {
+    is IntNode, is LongNode, is ShortNode -> ValueNode.NumberValueNode(longValue(), null)
+    // Whole numbers are treated as Long but only if they are within the Long range, otherwise we keep them as Double
+    is DoubleNode, is FloatNode -> if (doubleValue().isWholeNumber() && doubleValue() in Long.MIN_VALUE.toDouble()..<Long.MAX_VALUE.toDouble()) {
         ValueNode.NumberValueNode(longValue(), null)
     } else {
         ValueNode.DoubleValueNode(doubleValue(), null)
@@ -148,3 +150,16 @@ internal fun List<ExecutionError>.toJsonNode(objectMapper: ObjectMapper): ArrayN
             }
         )
     }
+
+internal fun Any.asCollection() = when (this) {
+    is Array<*> -> toList()
+    is ArrayNode -> toList()
+    is IntArray -> toList()
+    is ShortArray -> toList()
+    is LongArray -> toList()
+    is FloatArray -> toList()
+    is DoubleArray -> toList()
+    is CharArray -> toList()
+    is BooleanArray -> toList()
+    else -> this as Collection<*>
+}

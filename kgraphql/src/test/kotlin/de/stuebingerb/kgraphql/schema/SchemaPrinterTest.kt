@@ -1,7 +1,12 @@
 package de.stuebingerb.kgraphql.schema
 
 import de.stuebingerb.kgraphql.KGraphQL
+import de.stuebingerb.kgraphql.integration.InputObjectTest
+import de.stuebingerb.kgraphql.integration.InputObjectTest.PostElement
 import de.stuebingerb.kgraphql.request.Parser
+import de.stuebingerb.kgraphql.specification.typesystem.InputObjectsSpecificationTest
+import de.stuebingerb.kgraphql.specification.typesystem.ScalarsSpecificationTest.Sho
+import de.stuebingerb.kgraphql.specification.validation.SpecSchemas
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -459,7 +464,47 @@ class SchemaPrinterTest {
 
     @Test
     fun `schema with default values should be printed as expected`() {
+        data class SearchOptions(val limit: Int, val offset: Int)
+        data class AccountId(val value: String)
+        data class PetCopy(val pet: SpecSchemas.PetInput)
+        data class PrivateInput(private val limit: Int)
+        data class NonDataClassParent(val child: InputObjectsSpecificationTest.NonDataClass)
+
         val schema = KGraphQL.schema {
+            stringScalar<UUID> {
+                deserialize = { uuid: String -> UUID.fromString(uuid) }
+                serialize = UUID::toString
+            }
+            stringScalar<AccountId> {
+                serialize = { it.value }
+                deserialize = ::AccountId
+            }
+            shortScalar<Sho> {
+                deserialize = ::Sho
+                serialize = { (short) -> short }
+            }
+            inputType<SpecSchemas.PetInput> {
+                SpecSchemas.CatInput::class.configure {
+                    name = "cat"
+                }
+                SpecSchemas.DogInput::class.configure {
+                    name = "dog"
+                }
+            }
+            inputType<SpecSchemas.CatInput> {
+                name = "RenamedCatInput"
+            }
+            inputType<SearchOptions> {
+                name = "SearchOptionsInput"
+                property(SearchOptions::offset) {
+                    name = "startAt"
+                }
+            }
+            query("account") {
+                resolver { id: AccountId -> id.value }.withArgs {
+                    arg<AccountId> { name = "id"; defaultValue = AccountId("acct-42") }
+                }
+            }
             query("getStringWithDefault") {
                 resolver { type: TestEnum, string: String -> type.name + string }.withArgs {
                     arg<TestEnum> { name = "type"; defaultValue = TestEnum.TYPE1 }
@@ -472,10 +517,96 @@ class SchemaPrinterTest {
                     }
                 }
             }
+            query("randomString") {
+                resolver { seed: UUID -> seed.toString() }.withArgs {
+                    arg<UUID> { name = "seed"; defaultValue = UUID.fromString("00000000-0000-0000-0000-000000000000") }
+                }
+            }
+            query("joinStrings") {
+                resolver { strings: List<String?> -> strings.joinToString(",") }.withArgs {
+                    arg<List<String?>> { name = "strings"; defaultValue = listOf("Hello", "World!", null) }
+                }
+            }
+            query("searchStrings") {
+                resolver { query: String, options: SearchOptions -> emptyList<String>() }.withArgs {
+                    arg<SearchOptions> { name = "options"; defaultValue = SearchOptions(10, 0) }
+                }
+            }
+            query("short") {
+                resolver { sho: Sho -> sho.toString() }.withArgs {
+                    arg<Sho> { name = "sho"; defaultValue = Sho(42) }
+                }
+            }
+            query("nonDataClass") {
+                resolver { input: InputObjectsSpecificationTest.NonDataClass -> "${input.param2}.${input.param3}" }.withArgs {
+                    // param1 is not a member property, so it cannot be obtained during schema compilation. Therefore,
+                    // we are unable to print a default value in the SDL. This is included here for documentation purposes.
+                    arg<InputObjectsSpecificationTest.NonDataClass> {
+                        name = "input"
+                        defaultValue = InputObjectsSpecificationTest.NonDataClass(param1 = "default", param3 = true)
+                    }
+                }
+            }
+            query("nonDataClassList") {
+                resolver { values: List<InputObjectsSpecificationTest.NonDataClass> -> values.size }.withArgs {
+                    arg<List<InputObjectsSpecificationTest.NonDataClass>> {
+                        name = "values"
+                        defaultValue = listOf(InputObjectsSpecificationTest.NonDataClass(param1 = "default", param3 = true))
+                    }
+                }
+            }
+            query("nonDataClassWithParent") {
+                resolver { input: NonDataClassParent -> input.child.param3.toString() }.withArgs {
+                    arg<NonDataClassParent> {
+                        name = "input"
+                        defaultValue = NonDataClassParent(InputObjectsSpecificationTest.NonDataClass(param1 = "default", param3 = true))
+                    }
+                }
+            }
+            query("privateInput") {
+                resolver { input: PrivateInput -> input.toString() }.withArgs {
+                    arg<PrivateInput> {
+                        name = "input"
+                        defaultValue = PrivateInput(42)
+                    }
+                }
+            }
             mutation("addStringWithDefault") {
-                resolver { prefix: String, string: String, suffix: String? -> prefix + string + suffix }.withArgs {
-                    arg<String> { name = "prefix"; defaultValue = "\"_\"" }
+                resolver { prefix: String, string: String, suffix: String?, other: String? -> prefix + string + suffix }.withArgs {
+                    arg<String> { name = "prefix"; defaultValue = "_" }
                     arg(String::class, typeOf<String?>()) { name = "suffix"; defaultValue = null }
+                    arg<String> { name = "other"; defaultValue = "\"before\u0007after\"" }
+                }
+            }
+            mutation("addPet") {
+                resolver<SpecSchemas.Pet?, SpecSchemas.PetInput> { pet: SpecSchemas.PetInput -> null }.withArgs {
+                    arg<SpecSchemas.PetInput> {
+                        name = "pet"
+                        defaultValue = SpecSchemas.CatInput(name = "Brontie", nickname = null, meowVolume = null)
+                    }
+                }
+            }
+            mutation("copyPet") {
+                resolver<SpecSchemas.Pet?, PetCopy> { pet: PetCopy -> null }.withArgs {
+                    arg<PetCopy> {
+                        name = "pet"
+                        defaultValue = PetCopy(SpecSchemas.DogInput(name = "Fido", nickname = null, barkVolume = 100))
+                    }
+                }
+            }
+            mutation("addPost") {
+                resolver { input: List<PostElement> -> input.toString() }.withArgs {
+                    arg<List<PostElement>> {
+                        name = "input"
+                        defaultValue = listOf(
+                            InputObjectTest.Paragraph(text = "My First Post"),
+                            InputObjectTest.BlockQuote(
+                                text = "This is a nice post",
+                                attribution = "Someone",
+                                attributionUrl = null
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -483,13 +614,35 @@ class SchemaPrinterTest {
         val sdl = SchemaPrinter().print(schema)
 
         sdl shouldBe """
+            scalar AccountId
+
+            scalar Sho
+            
+            scalar UUID
+            
             type Mutation {
-              addStringWithDefault(prefix: String! = "_", string: String!, suffix: String): String!
+              addPet(pet: PetInput! = {cat: {name: "Brontie"}}): Pet
+              addPost(input: [PostElementInput!]! = [{paragraph: {text: "My First Post"}}, {blockquote: {attribution: "Someone", text: "This is a nice post"}}]): String!
+              addStringWithDefault(other: String! = "\"before\u0007after\"", prefix: String! = "_", string: String!, suffix: String): String!
+              copyPet(pet: PetCopyInput! = {pet: {dog: {barkVolume: 100, name: "Fido"}}}): Pet
             }
             
             type Query {
+              account(id: AccountId! = "acct-42"): String!
               getStringsForTypes(types: [TestEnum!] = [TYPE1, TYPE2]): [String!]!
               getStringWithDefault(string: String!, type: TestEnum! = TYPE1): String!
+              joinStrings(strings: [String]! = ["Hello", "World!", null]): String!
+              nonDataClass(input: NonDataClassInput!): String!
+              nonDataClassList(values: [NonDataClassInput!]!): Int!
+              nonDataClassWithParent(input: NonDataClassParentInput!): String!
+              privateInput(input: PrivateInput! = {limit: 42}): String!
+              randomString(seed: UUID! = "00000000-0000-0000-0000-000000000000"): String!
+              searchStrings(options: SearchOptionsInput! = {limit: 10, startAt: 0}, query: String!): [String!]!
+              short(sho: Sho! = 42): String!
+            }
+            
+            interface Pet {
+              name: String!
             }
             
             enum TestEnum {
@@ -497,12 +650,182 @@ class SchemaPrinterTest {
               TYPE2
             }
             
+            input BlockQuoteInput {
+              attribution: String
+              attributionUrl: String
+              text: String!
+            }
+            
+            input DogInput {
+              barkVolume: Int
+              name: String!
+              nickname: String
+            }
+            
+            input GalleryInput {
+              attribution: String
+              caption: String
+              imageUrls: [String!]!
+            }
+            
+            input NonDataClassInput {
+              param1: String!
+              param3: Boolean
+            }
+            
+            input NonDataClassParentInput {
+              child: NonDataClassInput!
+            }
+            
+            input ParagraphInput {
+              text: String!
+            }
+            
+            input PetCopyInput {
+              pet: PetInput!
+            }
+            
+            input PetInput @oneOf {
+              cat: RenamedCatInput
+              dog: DogInput
+            }
+            
+            input PostElementInput @oneOf {
+              blockquote: BlockQuoteInput
+              gallery: GalleryInput
+              paragraph: ParagraphInput
+            }
+            
+            input PrivateInput {
+              limit: Int!
+            }
+            
+            input RenamedCatInput {
+              meowVolume: Int
+              name: String!
+              nickname: String
+            }
+            
+            input SearchOptionsInput {
+              limit: Int!
+              startAt: Int!
+            }
+
         """.trimIndent()
 
         // SDL should also be valid according to our own parser (i.e. not throw an exception)
         shouldNotThrowAny {
             Parser(sdl).parseDocument()
         }
+    }
+
+    private class SelfReferencingLink(var next: SelfReferencingLink? = null)
+    private class MutualCycleA(var b: MutualCycleB? = null)
+    private class MutualCycleB(var a: MutualCycleA? = null)
+    private data class SharedDefaultChild(val value: String)
+    private data class SharedDefaultParent(
+        val left: SharedDefaultChild,
+        val right: SharedDefaultChild
+    )
+
+    @Test
+    fun `self-referencing default should be omitted from SDL`() {
+        // SelfReferencingLink references itself, leading to an infinite recursion when trying to print the
+        // default value in the SDL; it should therefore be omitted
+        val link = SelfReferencingLink().also { it.next = it }
+
+        val schema = KGraphQL.schema {
+            query("selfCycle") {
+                resolver { value: SelfReferencingLink -> value.next === value }.withArgs {
+                    arg<SelfReferencingLink> { name = "value"; defaultValue = link }
+                }
+            }
+        }
+
+        schema.printSchema() shouldBe """
+            type Query {
+              selfCycle(value: SelfReferencingLinkInput!): Boolean!
+            }
+
+            input SelfReferencingLinkInput {
+              next: SelfReferencingLinkInput
+            }
+
+        """.trimIndent()
+
+        // During runtime, the default value should still be applied
+        schema.executeBlocking("query { selfCycle }") shouldBe
+            """{"data":{"selfCycle":true}}"""
+    }
+
+    @Test
+    fun `mutually referencing defaults should be omitted from SDL`() {
+        // a and b reference each other, leading to an infinite recursion when trying to print the default value
+        // in the SDL; it should therefore be omitted
+        val a = MutualCycleA()
+        val b = MutualCycleB()
+        a.b = b
+        b.a = a
+
+        val schema = KGraphQL.schema {
+            query("mutualCycle") {
+                resolver { value: MutualCycleA -> value.b?.a === value }.withArgs {
+                    arg<MutualCycleA> { name = "value"; defaultValue = a }
+                }
+            }
+        }
+
+        schema.printSchema() shouldBe """
+            type Query {
+              mutualCycle(value: MutualCycleAInput!): Boolean!
+            }
+
+            input MutualCycleAInput {
+              b: MutualCycleBInput
+            }
+
+            input MutualCycleBInput {
+              a: MutualCycleAInput
+            }
+
+        """.trimIndent()
+
+        // During runtime, the default value should still be applied
+        schema.executeBlocking("query { mutualCycle }") shouldBe
+            """{"data":{"mutualCycle":true}}"""
+    }
+
+    @Test
+    fun `acyclic default with a shared child should print both references`() {
+        val child = SharedDefaultChild("shared")
+        val parent = SharedDefaultParent(left = child, right = child)
+
+        val schema = KGraphQL.schema {
+            query("sharedDefault") {
+                resolver { value: SharedDefaultParent -> value.left === value.right }.withArgs {
+                    arg<SharedDefaultParent> { name = "value"; defaultValue = parent }
+                }
+            }
+        }
+
+        schema.printSchema() shouldBe """
+            type Query {
+              sharedDefault(value: SharedDefaultParentInput! = {left: {value: "shared"}, right: {value: "shared"}}): Boolean!
+            }
+
+            input SharedDefaultChildInput {
+              value: String!
+            }
+
+            input SharedDefaultParentInput {
+              left: SharedDefaultChildInput!
+              right: SharedDefaultChildInput!
+            }
+
+        """.trimIndent()
+
+        schema.executeBlocking("query { sharedDefault }") shouldBe
+            """{"data":{"sharedDefault":true}}"""
     }
 
     @Test
@@ -530,7 +853,7 @@ class SchemaPrinterTest {
                 @Suppress("unused")
                 resolver { oldOptional: String?, new: String -> "" }.withArgs {
                     arg(String::class, typeOf<String?>()) {
-                        name = "oldOptional"; defaultValue = "\"\""; deprecate("deprecated arg")
+                        name = "oldOptional"; defaultValue = ""; deprecate("deprecated arg")
                     }
                     arg<String> { name = "new" }
                 }

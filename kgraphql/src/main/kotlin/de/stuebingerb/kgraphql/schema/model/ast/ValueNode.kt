@@ -30,15 +30,17 @@ sealed class ValueNode(override val loc: Location?) : ASTNode() {
         ) : ValueNode(loc)
     }
 
+    // https://spec.graphql.org/September2026/#sec-String-Value.Escape-Sequences
+    // "When producing a StringValue, implementations should use escape sequences to represent non-printable control
+    // characters (U+0000 to U+001F and U+007F to U+009F)."
     private fun String.escaped() = buildString {
         for (char in this@escaped) {
-            when (char) {
-                '"' -> append("\\\"")
-                '\\' -> append("\\\\")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                '\b' -> append("\\b")
+            when {
+                char == '"' -> append("\\\"")
+                char == '\\' -> append("\\\\")
+                char.code < 0x20 || char.code in 0x7f..0x9f ->
+                    append("\\u${char.code.toString(16).padStart(4, '0')}")
+
                 else -> append(char)
             }
         }
@@ -50,7 +52,6 @@ sealed class ValueNode(override val loc: Location?) : ASTNode() {
             is NumberValueNode -> "$value"
             is DoubleValueNode -> "$value"
             is StringValueNode -> if (block == true) {
-                // TODO: Is escaping needed for block strings?
                 "\"\"\"$value\"\"\""
             } else {
                 "\"${value.escaped()}\""

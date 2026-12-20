@@ -2064,7 +2064,6 @@ public final class de/stuebingerb/kgraphql/schema/structure/Field$RemoteOperatio
 
 public final class de/stuebingerb/kgraphql/schema/structure/InputValue : de/stuebingerb/kgraphql/schema/introspection/__InputValue {
 	public fun <init> (Lde/stuebingerb/kgraphql/schema/model/InputValueDef;Lde/stuebingerb/kgraphql/schema/structure/Type;Ljava/lang/String;)V
-	public synthetic fun <init> (Lde/stuebingerb/kgraphql/schema/model/InputValueDef;Lde/stuebingerb/kgraphql/schema/structure/Type;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDefault ()Ljava/lang/Object;
 	public fun getDefaultValue ()Ljava/lang/String;
 	public fun getDeprecationReason ()Ljava/lang/String;

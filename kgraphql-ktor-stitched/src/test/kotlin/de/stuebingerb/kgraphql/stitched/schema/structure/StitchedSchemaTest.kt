@@ -416,7 +416,7 @@ class StitchedSchemaTest {
                                     )
                                 )
                             }.withArgs {
-                                arg<String> { name = "languageTag"; defaultValue = "\"en\"" }
+                                arg<String> { name = "languageTag"; defaultValue = "en" }
                             }
                         }
                     }
@@ -827,7 +827,7 @@ class StitchedSchemaTest {
                     }
                     query("extensionWithDefault") {
                         resolver { existingValue: String -> SimpleClass(existingValue) }.withArgs {
-                            arg<String> { name = "existingValue"; defaultValue = "\"default\"" }
+                            arg<String> { name = "existingValue"; defaultValue = "default" }
                         }
                     }
                     query("extensionWithOptional") {

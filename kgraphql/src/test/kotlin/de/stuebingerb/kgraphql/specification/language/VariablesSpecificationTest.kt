@@ -95,6 +95,16 @@ class VariablesSpecificationTest : BaseSchemaTest() {
     }
 
     @Test
+    fun `query with long variable should not allow floating point numbers that are whole but outside of Long range`() {
+        expectExecutionError<InvalidInputValueException>("Cannot coerce '1.0E20' to Long") {
+            testedSchema.executeBlocking(
+                request = "query(\$rank: Long!) {filmByRankLong(rank: \$rank) {title}}",
+                variables = "{\"rank\": 1e20}"
+            )
+        }
+    }
+
+    @Test
     fun `query with long variable should not allow floating point numbers that are not whole`() {
         expectExecutionError<InvalidInputValueException>("Cannot coerce '1.01' to Long") {
             testedSchema.executeBlocking(

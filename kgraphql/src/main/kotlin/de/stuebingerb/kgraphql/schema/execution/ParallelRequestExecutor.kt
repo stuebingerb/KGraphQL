@@ -8,6 +8,7 @@ import de.stuebingerb.kgraphql.Context
 import de.stuebingerb.kgraphql.ExecutionError
 import de.stuebingerb.kgraphql.ExecutionException
 import de.stuebingerb.kgraphql.RequestError
+import de.stuebingerb.kgraphql.helpers.asCollection
 import de.stuebingerb.kgraphql.helpers.toJsonNode
 import de.stuebingerb.kgraphql.mapIndexedParallel
 import de.stuebingerb.kgraphql.request.Variables
@@ -161,18 +162,7 @@ internal class ParallelRequestExecutor(val schema: DefaultSchema) : RequestExecu
             return when {
                 // Check value, not returnType, because this method can be invoked with element value
                 value is Collection<*> || value is Array<*> || value is ArrayNode || value::class in typeByPrimitiveArrayClass.keys -> {
-                    val values: Collection<*> = when (value) {
-                        is Array<*> -> value.toList()
-                        is ArrayNode -> value.toList()
-                        is IntArray -> value.toList()
-                        is ShortArray -> value.toList()
-                        is LongArray -> value.toList()
-                        is FloatArray -> value.toList()
-                        is DoubleArray -> value.toList()
-                        is CharArray -> value.toList()
-                        is BooleanArray -> value.toList()
-                        else -> value as Collection<*>
-                    }
+                    val values: Collection<*> = value.asCollection()
                     if (returnType.isList()) {
                         val unwrappedReturnType = returnType.unwrapList()
                         val valueNodes = values.mapIndexedParallel(dispatcher) { i, value ->

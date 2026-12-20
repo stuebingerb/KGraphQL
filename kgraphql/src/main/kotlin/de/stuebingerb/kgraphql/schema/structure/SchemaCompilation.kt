@@ -7,6 +7,8 @@ import de.stuebingerb.kgraphql.configuration.SchemaConfiguration
 import de.stuebingerb.kgraphql.defaultKQLTypeName
 import de.stuebingerb.kgraphql.defaultOneOfPropertyName
 import de.stuebingerb.kgraphql.getCollectionElementType
+import de.stuebingerb.kgraphql.helpers.asCollection
+import de.stuebingerb.kgraphql.helpers.toValueNode
 import de.stuebingerb.kgraphql.isCollectionType
 import de.stuebingerb.kgraphql.request.isIntrospectionType
 import de.stuebingerb.kgraphql.schema.DefaultSchema
@@ -26,7 +28,12 @@ import de.stuebingerb.kgraphql.schema.model.QueryDef
 import de.stuebingerb.kgraphql.schema.model.SchemaDefinition
 import de.stuebingerb.kgraphql.schema.model.Transformation
 import de.stuebingerb.kgraphql.schema.model.TypeDef
+import de.stuebingerb.kgraphql.schema.model.ast.NameNode
+import de.stuebingerb.kgraphql.schema.model.ast.ValueNode
+import de.stuebingerb.kgraphql.schema.scalar.serializeScalar
 import kotlinx.coroutines.CancellationException
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
@@ -37,6 +44,7 @@ import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.isSuperclassOf
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.jvmErasure
 
 @Suppress("UNCHECKED_CAST")
@@ -337,7 +345,13 @@ open class SchemaCompilation(
 
         if (!objectDef.isIntrospectionType()) {
             validateName(objectDef.name)
-            if (objectDef.name.checkForEqualName(enums.values, scalars.values, inputTypeProxies.values, unions.values)) {
+            if (objectDef.name.checkForEqualName(
+                    enums.values,
+                    scalars.values,
+                    inputTypeProxies.values,
+                    unions.values
+                )
+            ) {
                 throw SchemaException("Cannot add object type with duplicated name '${objectDef.name}'")
             }
             if (queryTypeProxies.any { it.key != kClass && it.value.name == objectDef.name }) {
@@ -454,7 +468,13 @@ open class SchemaCompilation(
             }, kClass, isOneOf = kClass.isSealed)
 
         validateName(inputObjectDef.name)
-        if (inputObjectDef.name.checkForEqualName(enums.values, scalars.values, queryTypeProxies.values, unions.values)) {
+        if (inputObjectDef.name.checkForEqualName(
+                enums.values,
+                scalars.values,
+                queryTypeProxies.values,
+                unions.values
+            )
+        ) {
             throw SchemaException("Cannot add input type with duplicated name '${inputObjectDef.name}'")
         }
         if (inputTypeProxies.any { it.key != kClass && it.value.name == inputObjectDef.name }) {
@@ -488,7 +508,7 @@ open class SchemaCompilation(
                 val type = handlePossiblyWrappedType(clazz.createType(nullable = true), TypeCategory.INPUT)
                 val parameterName = kProperty?.name ?: clazz.defaultOneOfPropertyName()
                 val inputValue = InputValue(
-                    InputValueDef(
+                    valueDef = InputValueDef(
                         kClass = clazz,
                         name = parameterName,
                         description = kProperty?.description,
@@ -496,7 +516,8 @@ open class SchemaCompilation(
                         deprecationReason = kProperty?.deprecationReason,
                         parameterName = parameterName
                     ),
-                    type
+                    type = type,
+                    defaultValue = null
                 )
                 fields.addInputValue(inputValue)
             }
@@ -552,7 +573,7 @@ open class SchemaCompilation(
             if (kqlInput.isDeprecated && !inputType.isNullable()) {
                 throw SchemaException("Required argument '${kqlInput.name}' cannot be marked as deprecated")
             }
-            InputValue(kqlInput, inputType)
+            InputValue(kqlInput, inputType, kqlInput.defaultValue.asDefaultValue(inputType)?.valueNodeName)
         }
     }
 
@@ -603,7 +624,7 @@ open class SchemaCompilation(
         }
         val parameterName = parameter.name ?: throw SchemaException("No name available for parameter '$parameter'")
         return InputValue(
-            InputValueDef(
+            valueDef = InputValueDef(
                 kClass = parameter.type.jvmErasure,
                 // actualKqlProperty can have a custom name configured via DSL
                 name = actualKqlProperty?.name ?: parameterName,
@@ -612,7 +633,8 @@ open class SchemaCompilation(
                 deprecationReason = actualKqlProperty?.deprecationReason,
                 parameterName = parameterName
             ),
-            type
+            type = type,
+            defaultValue = null
         )
     }
 
@@ -644,4 +666,129 @@ open class SchemaCompilation(
         Type.NonNull(BuiltInScalars.STRING.typeDef.toScalarType()),
         emptyList()
     )
+
+    // Helper function to keep track of active objects in order to avoid infinite recursion when a default value
+    // references itself (directly or indirectly)
+    private inline fun withActiveDefault(value: Any, active: MutableSet<Any>, block: () -> ValueNode?): ValueNode? {
+        if (!active.add(value)) {
+            return null
+        }
+
+        return try {
+            block()
+        } finally {
+            active.remove(value)
+        }
+    }
+
+    private fun Any?.asDefaultValue(
+        type: Type,
+        active: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap())
+    ): ValueNode? = this?.let { value ->
+        val unboxed = configuration.genericTypeResolver.unbox(value)
+        if (unboxed !== value) {
+            if (unboxed == null) {
+                return ValueNode.NullValueNode(loc = null)
+            }
+            return unboxed.asDefaultValue(type, active)
+        }
+        when (type.kind) {
+            TypeKind.NON_NULL -> asDefaultValue(type.ofType!!, active)
+            TypeKind.LIST -> withActiveDefault(value, active) {
+                ValueNode.ListValueNode(
+                    values = value.asCollection().map {
+                        if (it == null) {
+                            ValueNode.NullValueNode(loc = null)
+                        } else {
+                            it.asDefaultValue(type.ofType!!, active) ?: return null
+                        }
+                    },
+                    loc = null
+                )
+            }
+
+            TypeKind.INPUT_OBJECT -> {
+                // If we have a OneOf input type that was automatically generated from a sealed class, we need to wrap
+                // the value in an object with the name of the property that matches the type of the value
+                if (type.isOneOf == true && type.kClass?.isSealed == true) {
+                    // Find matching field
+                    val inputFields = type.inputFields.orEmpty().filterIsInstance<InputValue<*>>()
+                    val exactMatches = inputFields.filter { it.type.kClass == value::class }
+                    val matches = exactMatches.ifEmpty {
+                        inputFields.filter { it.type.kClass?.isInstance(value) == true }
+                    }
+
+                    val matchingField = when (matches.size) {
+                        1 -> matches.single()
+                        0 -> throw SchemaException(
+                            "Unable to find matching input field for value of type '${value::class.simpleName}' in OneOf input object '${type.name}'"
+                        )
+
+                        else -> throw SchemaException(
+                            "Ambiguous matching input fields for value of type '${value::class.simpleName}' in OneOf input object '${type.name}'"
+                        )
+                    }
+
+                    ValueNode.ObjectValueNode(
+                        fields = listOf(
+                            ValueNode.ObjectValueNode.ObjectFieldNode(
+                                name = NameNode(value = matchingField.name, loc = null),
+                                value = value.asDefaultValue(matchingField.type, active) ?: return null,
+                                loc = null
+                            )
+                        ),
+                        loc = null
+                    )
+                } else {
+                    withActiveDefault(value, active) {
+                        ValueNode.ObjectValueNode(
+                            fields = type.inputFields!!.mapNotNull { inputField ->
+                                val parameterName = (inputField as InputValue<*>).parameterName
+                                val property = value::class.memberProperties.firstOrNull { prop ->
+                                    prop.name == parameterName
+                                }?.apply { isAccessible = true }
+                                if (property == null) {
+                                    // This is a valid case for non-property constructor parameters, e.g. for
+                                    // non-data classes, see [InputObjectsSpecificationTest.NonDataClass]
+                                    // In this case, skip the whole value instead of providing an incomplete default value.
+                                    return null
+                                }
+                                val parameterValue = property.getter.call(value)
+                                parameterValue?.let { value ->
+                                    ValueNode.ObjectValueNode.ObjectFieldNode(
+                                        name = NameNode(value = inputField.name, loc = null),
+                                        value = value.asDefaultValue(inputField.type, active) ?: return null,
+                                        loc = null
+                                    )
+                                }
+                            },
+                            loc = null
+                        )
+                    }
+                }
+            }
+
+            TypeKind.ENUM -> ValueNode.EnumValueNode(value = (value as Enum<*>).name, loc = null)
+            TypeKind.SCALAR -> {
+                when (value) {
+                    is String -> ValueNode.StringValueNode(value = value, loc = null, block = false)
+                    is Int -> ValueNode.NumberValueNode(value = value.toLong(), loc = null)
+                    is Float -> ValueNode.DoubleValueNode(value = value.toDouble(), loc = null)
+                    is Double -> ValueNode.DoubleValueNode(value = value, loc = null)
+                    is Boolean -> ValueNode.BooleanValueNode(value = value, loc = null)
+                    is Long -> ValueNode.NumberValueNode(value = value, loc = null)
+                    is Short -> ValueNode.NumberValueNode(value = value.toLong(), loc = null)
+                    else -> {
+                        // Resolve the scalar registered for this type and apply its configured coercion.
+                        // For non-scalars, keep the original value.
+                        scalars[type.kClass]?.let {
+                            serializeScalar(configuration.objectMapper.nodeFactory, it, value).toValueNode(type)
+                        } ?: throw SchemaException("No scalar registered for type '${type.kClass?.simpleName}'")
+                    }
+                }
+            }
+
+            else -> throw SchemaException("Unexpected type kind '${type.kind}' for input default value")
+        }
+    }
 }

@@ -41,7 +41,7 @@ internal fun Field.validateArguments(requestNode: FieldNode, parentTypeName: Str
     args.forEach { arg ->
         val value = selectionArgsByName[arg.name]?.single()
         if (arg.type.kind == TypeKind.NON_NULL) {
-            if (value == null && arg.defaultValue == null) {
+            if (value == null && arg.defaultValue == null && (arg as? InputValue<*>)?.default == null) {
                 throw ValidationException(
                     message = "Missing value for non-nullable argument '${arg.name}' on field '$name'",
                     node = requestNode
@@ -146,7 +146,7 @@ internal fun Directive.validateArguments(invocation: DirectiveNode) {
     args.forEach { arg ->
         val value = invocationArgsByName[arg.name]?.single()
         if (arg.type.kind == TypeKind.NON_NULL) {
-            if (value == null && arg.defaultValue == null) {
+            if (value == null && arg.defaultValue == null && (arg as? InputValue<*>)?.default == null) {
                 throw ValidationException(
                     message = "Missing value for non-nullable argument '${arg.name}' on directive '$name'",
                     node = invocation

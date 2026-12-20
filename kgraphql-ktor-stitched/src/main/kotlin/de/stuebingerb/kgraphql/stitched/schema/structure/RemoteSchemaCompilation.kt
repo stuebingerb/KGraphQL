@@ -150,11 +150,13 @@ class RemoteSchemaCompilation(private val configuration: StitchedSchemaConfigura
             arguments = listOf(
                 InputValue(
                     InputValueDef(Execution.Remote::class, "executionNode"),
-                    Type._ExecutionNode()
+                    Type._ExecutionNode(),
+                    null
                 ),
                 InputValue(
                     InputValueDef(Context::class, "ctx"),
-                    Type._Context()
+                    Type._Context(),
+                    null
                 )
             ),
             args = handledField.args
