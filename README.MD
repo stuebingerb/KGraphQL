@@ -96,7 +96,7 @@ although the general vision is to [suck less](https://www.codesimplicity.com/pos
 
 ## Spec Support
 
-KGraphQL aims to provide full support for the [September 2025 Edition](https://spec.graphql.org/September2025/) of the
+KGraphQL aims to provide full support for the [September 2026 Edition](https://spec.graphql.org/September2026/) of the
 [GraphQL specification](https://spec.graphql.org/) with some additions for [schema stitching](https://www.apollographql.com/blog/graphql-schema-stitching).
 
 See [issues](https://github.com/stuebingerb/KGraphQL/issues) for where support is currently lacking.
